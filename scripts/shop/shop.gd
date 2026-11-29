@@ -46,6 +46,13 @@ var _satchel_box: HBoxContainer
 var _result_panel: PanelContainer
 var _result_title: Label
 var _result_lines: Label
+var _scroll: ScrollContainer
+var _back_btn: Button
+var _panel_header: ColorRect
+var _panel_msg: ColorRect
+var _panel_satchel: ColorRect
+var _panel_fryer_labels: ColorRect
+var _panel_prep_title: ColorRect
 
 
 func _ready() -> void:
@@ -57,6 +64,8 @@ func _ready() -> void:
 	_build_result_panel()
 
 	Game.money_changed.connect(func(_v): _refresh_header())
+	_layout()
+	resized.connect(_layout)
 	Audio.ambience("amb_shop")
 	_new_order()
 	_refresh_satchel()
@@ -72,25 +81,22 @@ func _ready() -> void:
 
 ## ---------------------------------------------------------------- kurulum
 
-func _panel(rect: Rect2, col: Color) -> void:
+func _panel(col: Color) -> ColorRect:
 	var r := ColorRect.new()
 	r.color = col
-	r.position = rect.position
-	r.size = rect.size
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(r)
+	return r
 
 
 ## Metin okunabilirligi icin koyu seritler. Arka plan dokusu guzel ama
 ## uzerine yazi yazilmaz.
 func _build_panels() -> void:
-	_panel(Rect2(0, 0, 360, 44), Color(Palette.NIGHT0, 0.80))
-	_panel(Rect2(0, 44, 360, 2), Color(Palette.WOOD2, 0.55))
-	_panel(Rect2(6, 490, 348, 68), Color(Palette.NIGHT0, 0.72))
-	_panel(Rect2(0, 428, 360, 24), Color(Palette.NIGHT0, 0.55))
-	# fritoz etiketleri ve hazirlik basligi icin okunur zemin
-	_panel(Rect2(0, 116, 360, 22), Color(Palette.NIGHT0, 0.62))
-	_panel(Rect2(0, 150, 360, 52), Color(Palette.NIGHT0, 0.58))
+	_panel_header = _panel(Color(Palette.NIGHT0, 0.80))
+	_panel_fryer_labels = _panel(Color(Palette.NIGHT0, 0.62))
+	_panel_prep_title = _panel(Color(Palette.NIGHT0, 0.58))
+	_panel_msg = _panel(Color(Palette.NIGHT0, 0.55))
+	_panel_satchel = _panel(Color(Palette.NIGHT0, 0.72))
 
 
 func _label(fsize: int, col: Color, pos: Vector2, w: float,
@@ -124,7 +130,6 @@ func _build_fryers() -> void:
 	_chips.cook_time = 22.0
 	_chips.grace = 12.0
 	_chips.burn_time = 30.0
-	_chips.position = Vector2(16, 56)
 	_chips.size = Vector2(104, 62)
 	_chips.gui_input.connect(_on_chips_input)
 	add_child(_chips)
@@ -134,7 +139,6 @@ func _build_fryers() -> void:
 	_fish_fryer.cook_time = 9.0
 	_fish_fryer.grace = 8.0
 	_fish_fryer.burn_time = 22.0
-	_fish_fryer.position = Vector2(240, 56)
 	_fish_fryer.size = Vector2(104, 62)
 	_fish_fryer.gui_input.connect(_on_fish_fryer_input)
 	add_child(_fish_fryer)
@@ -142,9 +146,6 @@ func _build_fryers() -> void:
 
 func _build_prep() -> void:
 	_prep = PrepMinigame.new()
-	_prep.position = Vector2(10, 148)
-	_prep.size = Vector2(340, 280)
-
 	_idle_hint = _label(12, Palette.CREAM, Vector2(10, 270), 340,
 			HORIZONTAL_ALIGNMENT_CENTER)
 	_prep.finished.connect(_on_prep_finished)
@@ -154,42 +155,32 @@ func _build_prep() -> void:
 func _build_bottom() -> void:
 	_serve_btn = Button.new()
 	_serve_btn.text = "Serve it"
-	_serve_btn.position = Vector2(110, 452)
-	_serve_btn.size = Vector2(140, 36)
 	_serve_btn.pressed.connect(_serve)
 	_serve_btn.visible = false
 	add_child(_serve_btn)
 
-	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(10, 496)
-	scroll.size = Vector2(340, 56)
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_scroll)
 
 	_satchel_box = HBoxContainer.new()
 	_satchel_box.add_theme_constant_override("separation", 6)
-	scroll.add_child(_satchel_box)
+	_scroll.add_child(_satchel_box)
 
 	_raw_btn = Button.new()
 	_raw_btn.text = "Sell raw"
-	_raw_btn.position = Vector2(8, 566)
-	_raw_btn.size = Vector2(104, 32)
 	_raw_btn.pressed.connect(_sell_raw)
 	_raw_btn.visible = false
 	add_child(_raw_btn)
 
-	var back := Button.new()
-	back.text = "Back to the lake"
-	back.position = Vector2(124, 566)
-	back.size = Vector2(160, 32)
-	back.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
-	add_child(back)
+	_back_btn = Button.new()
+	_back_btn.text = "Back to the lake"
+	_back_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
+	add_child(_back_btn)
 
 
 func _build_result_panel() -> void:
 	_result_panel = PanelContainer.new()
-	_result_panel.position = Vector2(34, 180)
-	_result_panel.size = Vector2(292, 200)
 	_result_panel.visible = false
 
 	var style := StyleBoxFlat.new()
@@ -225,6 +216,50 @@ func _build_result_panel() -> void:
 	col.add_child(ok)
 
 	add_child(_result_panel)
+
+
+## Ekran oranina bagli her sey burada. Telefonlar 16:9'dan 20:9'a kadar
+## degisiyor; mutlak piksel kullanirsak uzun ekranda alt satir havada kalir.
+func _layout() -> void:
+	var w := size.x
+	var h := size.y
+
+	_panel_header.position = Vector2.ZERO
+	_panel_header.size = Vector2(w, 44)
+	_panel_fryer_labels.position = Vector2(0, 116)
+	_panel_fryer_labels.size = Vector2(w, 22)
+	_panel_prep_title.position = Vector2(0, 150)
+	_panel_prep_title.size = Vector2(w, 52)
+
+	_chips.position = Vector2(16, 56)
+	_fish_fryer.position = Vector2(w - 120, 56)
+
+	_prep.position = Vector2(10, 150)
+	_prep.size = Vector2(w - 20, h - 340)
+
+	_idle_hint.position = Vector2(10, h * 0.42)
+	_idle_hint.size.x = w - 20
+
+	_panel_msg.position = Vector2(0, h - 190)
+	_panel_msg.size = Vector2(w, 24)
+	_msg.position = Vector2(10, h - 186)
+	_msg.size.x = w - 20
+
+	_serve_btn.position = Vector2(w * 0.5 - 70, h - 162)
+	_serve_btn.size = Vector2(140, 36)
+
+	_panel_satchel.position = Vector2(6, h - 120)
+	_panel_satchel.size = Vector2(w - 12, 66)
+	_scroll.position = Vector2(10, h - 116)
+	_scroll.size = Vector2(w - 20, 58)
+
+	_raw_btn.position = Vector2(8, h - 48)
+	_raw_btn.size = Vector2(104, 34)
+	_back_btn.position = Vector2(124, h - 48)
+	_back_btn.size = Vector2(160, 34)
+
+	_result_panel.position = Vector2(w * 0.5 - 146, h * 0.30)
+	_result_panel.size = Vector2(292, 200)
 
 
 ## ---------------------------------------------------------------- akis

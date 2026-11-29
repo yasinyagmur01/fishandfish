@@ -12,7 +12,43 @@ kızart, servis et. Bölgeler, kapanlar ve gerçek sanat henüz yok.
 
 ---
 
-## Çalıştırma
+## Telefonda çalıştırma
+
+Kurulum bir kere yapıldı. Tekrar derleyip kurmak için:
+
+```powershell
+& "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --headless --path . --export-debug "Android" "build/fishandfish.apk"
+```
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r build\fishandfish.apk
+```
+
+Ya da Godot açıkken sağ üstteki telefon simgesi.
+
+Telefon arada `unauthorized` durumuna düşüyor; o zaman telefonun ekranındaki
+izin kutusunu onayla ve komutu tekrar çalıştır.
+
+Cihaz logu (hata ayıklamanın asıl yeri):
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" logcat -s godot:V
+```
+
+### Android kurulumunda öğrenilenler
+
+- **ETC2/ASTC** açık olmak zorunda (`rendering/textures/vram_compression/import_etc2_astc`).
+  Sprite'lar kayıpsız (`compress/mode=0`) içe aktarıldığı için pixel art
+  bundan etkilenmiyor.
+- **`project.godot` içinde `#` ile yorum yazma.** Godot config formatı `;`
+  kullanıyor; `#` kendinden sonraki satırı da yutuyor ve ayar sessizce
+  okunmuyor.
+- **Titreşim izni** export ön ayarında açık olmalı (`permissions/vibrate`),
+  yoksa `Audio.haptic()` telefonda sessizce hiçbir şey yapmaz.
+
+---
+
+## Masaüstünde çalıştırma
 
 ```powershell
 & "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --path .
@@ -190,6 +226,33 @@ Bu kural bozulursa oyuncu bir daha oltayı eline almaz.
 
 ---
 
+## Sadece gerçek cihazda ortaya çıkan iki hata
+
+Bu ikisi masaüstünde kusursuz çalışıyordu. Yeni bir özellik eklerken
+aklında olsun:
+
+**1. Export'ta dizin taraması çalışmaz.** `DirAccess.get_files()` paketlenmiş
+oyunda `plop.wav` değil `plop.wav.import` döndürüyor — kaynak dosyalar pakete
+hiç girmiyor. Telefonda hiç ses yüklenmedi, masaüstünde 17/17 yüklüyordu.
+Çözüm: `audio.gd` içindeki `SOUNDS` sabit listesi. **Yeni ses eklersen o
+listeye de ekle.** (`data/fish/*.tres` düz kaynak olduğu için etkilenmiyor,
+o yüzden balıklar sorunsuz yüklenmişti.)
+
+**2. Mutlak koordinatlar uzun ekranda kayar.** Tasarım 360x640 (9:16), test
+telefonu 1080x2400 (9:20). `aspect=expand` olduğu için görüntü alanı
+360x800'e çıkıyor ve `y=592`'ye koyduğun buton ekranın ortasında asılı
+kalıyor. Çözüm: alt satır butonları `anchor_top/bottom = 1.0` ile alta
+sabitlendi, gerisi her iki sahnedeki `_layout()` içinde ekran oranına göre
+hesaplanıyor. **Yeni arayüz öğesi eklerken `_layout()` kullan**, `position`
+yazıp geçme.
+
+Bilinen küçük kusur: arka plan resimleri 360x640 oranında ve `COVERED` ile
+geriliyor, yani uzun ekranda duvar/tezgâh sınırı arayüzle tam hizalanmıyor.
+Gerçek sanat gelince arka planlar katmanlara bölünüp (gök üste, zemin alta)
+ayrı ayrı sabitlenecek — paralaks için zaten gerekecek.
+
+---
+
 ## Ses ve titreşim
 
 `Audio` autoload her yerden erişilir:
@@ -265,7 +328,7 @@ Palet `scripts/palette.gd` içinde tek yerde.
 ## Sırada ne var
 
 1. **Gerçek telefonda his ayarı.** Makara ve temizleme sabitlerini parmakla
-   oynayarak ayarlamak. Bundan önce başka şey yapılmamalı.
+   oynayarak ayarlamak. Oyun artık telefonda çalışıyor; sıradaki iş bu.
 2. **Misina gerginliği** — basılı tutmanın bir maliyeti olsun; aynı parmağa
    ikinci karar ekler, mekaniğin ömrünü uzatır.
 4. Pixel font + UI teması (butonlar şu an Godot varsayılanı)

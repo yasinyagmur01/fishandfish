@@ -12,6 +12,15 @@ const AUDIO_DIR := "res://assets/audio/"
 const POOL_SIZE := 12
 const LOOPING := ["amb_lake", "amb_shop", "fry_loop"]
 
+## Ses listesi neden elle yazili: export edilmis pakette DirAccess ile
+## res:// dizinini taramak guvenilir degil — telefonda hic ses yuklenmedi.
+## tools/gen_audio.py yeni ses eklersen buraya da eklemen gerekir.
+const SOUNDS := [
+	"ui_tap", "cast_whoosh", "plop", "bite", "reel_in", "reel_out",
+	"catch_success", "catch_fail", "dex_new", "knife", "knife_done",
+	"fry_drop", "fry_loop", "ready_bell", "coin", "amb_lake", "amb_shop",
+]
+
 var sfx_enabled := true
 var haptics_enabled := true
 
@@ -49,17 +58,14 @@ func _make_ambience_player() -> AudioStreamPlayer:
 
 
 func _load_sounds() -> void:
-	var dir := DirAccess.open(AUDIO_DIR)
-	if dir == null:
-		push_warning("assets/audio bulunamadi")
-		return
-	for file in dir.get_files():
-		if not file.ends_with(".wav"):
+	for key in SOUNDS:
+		var path: String = AUDIO_DIR + key + ".wav"
+		if not ResourceLoader.exists(path):
+			push_warning("[Audio] bulunamadi: " + path)
 			continue
-		var stream = load(AUDIO_DIR + file)
+		var stream = load(path)
 		if stream == null:
 			continue
-		var key := file.get_basename()
 		if stream is AudioStreamWAV and LOOPING.has(key):
 			# Dongu, import ayarindan degil koddan: .import dosyalariyla
 			# ugrasmaya gerek kalmasin.
@@ -67,7 +73,10 @@ func _load_sounds() -> void:
 			stream.loop_begin = 0
 			stream.loop_end = _frame_count(stream)
 		_sounds[key] = stream
-	print("[Audio] %d sound loaded" % _sounds.size())
+
+	if _sounds.is_empty():
+		push_error("[Audio] hic ses yuklenemedi")
+	print("[Audio] %d / %d sound loaded" % [_sounds.size(), SOUNDS.size()])
 
 
 func _frame_count(s: AudioStreamWAV) -> int:

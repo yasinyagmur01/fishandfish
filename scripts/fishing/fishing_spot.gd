@@ -9,8 +9,13 @@ extends Control
 
 enum State { IDLE, CHARGING, FLYING, WAITING, BITE, REELING, RESULT }
 
-const ROD_TIP := Vector2(322, 524)
-const DOCK_BOB := Vector2(296, 512)
+## Arka plandaki iskelenin ust kenari, resim yuksekliginin orani olarak.
+## Telefonlar 16:9'dan 20:9'a kadar degisiyor; mutlak piksel kullanirsak
+## uzun ekranlarda her sey yanlis yere dusuyor.
+const DOCK_TOP_FRAC := 0.8375
+
+var _rod_tip := Vector2(322, 524)
+var _dock_bob := Vector2(296, 512)
 const BITE_WINDOW := 0.80
 const WAIT_MIN := 1.4
 const WAIT_MAX := 5.2
@@ -43,12 +48,14 @@ const TIME_NAMES := ["Morning", "Day", "Evening", "Night"]
 
 
 func _ready() -> void:
-	bobber.position = DOCK_BOB
 	bobber.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 	_build_line_layer()
 	_build_hud()
 	_build_widgets()
+
+	_layout()
+	resized.connect(_layout)
 
 	Game.money_changed.connect(func(_v): _refresh_hud())
 	Game.bait_changed.connect(func(_v): _refresh_hud())
@@ -69,6 +76,29 @@ func _ready() -> void:
 		_reel.autopilot = true
 
 
+## Ekran oranina bagli her sey burada. Acilista ve her boyut
+## degisiminde yeniden hesaplanir.
+func _layout() -> void:
+	var dock_y := size.y * DOCK_TOP_FRAC
+	_rod_tip = Vector2(size.x * 0.90, dock_y - 10.0)
+	_dock_bob = Vector2(size.x * 0.82, dock_y - 26.0)
+
+	_reel.position = Vector2(size.x - 108.0, size.y * 0.21)
+	_reel.size = Vector2(94.0, size.y * 0.50)
+
+	_power.position = Vector2(40.0, size.y - 92.0)
+	_power.size = Vector2(size.x - 80.0, 16.0)
+
+	_msg.position = Vector2(20.0, size.y * 0.36)
+	_msg.size.x = size.x - 40.0
+	_hint.position = Vector2(20.0, size.y * 0.36 + 22.0)
+	_hint.size.x = size.x - 40.0
+
+	if state == State.IDLE:
+		bobber.position = _dock_bob
+	_line_layer.queue_redraw()
+
+
 func _build_line_layer() -> void:
 	_line_layer = Control.new()
 	_line_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -80,7 +110,7 @@ func _build_line_layer() -> void:
 func _draw_line() -> void:
 	if state in [State.IDLE, State.CHARGING]:
 		return
-	_line_layer.draw_line(ROD_TIP, bobber.position, Palette.CREAM, 1.0)
+	_line_layer.draw_line(_rod_tip, bobber.position, Palette.CREAM, 1.0)
 
 
 func _make_label(fsize: int, col: Color, pos: Vector2, w: float,
@@ -115,52 +145,48 @@ func _build_hud() -> void:
 	_bite_mark.text = "!"
 	_bite_mark.visible = false
 
-	var journal_btn := Button.new()
-	journal_btn.text = "Journal"
-	journal_btn.position = Vector2(10, 592)
-	journal_btn.size = Vector2(74, 34)
+	var journal_btn := _bottom_button("Journal", 10, 78)
 	journal_btn.pressed.connect(func(): _journal.open())
-	add_child(journal_btn)
 
-	var shop_btn := Button.new()
-	shop_btn.text = "To the shop"
-	shop_btn.position = Vector2(92, 592)
-	shop_btn.size = Vector2(104, 34)
+	var shop_btn := _bottom_button("To the shop", 92, 108)
 	shop_btn.pressed.connect(func():
 		Game.save_game()
 		get_tree().change_scene_to_file("res://scenes/shop.tscn"))
-	add_child(shop_btn)
 
-	var bait_btn := Button.new()
-	bait_btn.text = "+Bait"
-	bait_btn.position = Vector2(204, 592)
-	bait_btn.size = Vector2(58, 34)
+	var bait_btn := _bottom_button("+Bait", 206, 58)
 	bait_btn.pressed.connect(func():
 		Game.bait += 10
 		Game.bait_changed.emit(Game.bait))
-	add_child(bait_btn)
 
-	_time_button = Button.new()
-	_time_button.position = Vector2(270, 592)
-	_time_button.size = Vector2(80, 34)
+	_time_button = _bottom_button("", 272, 78)
 	_time_button.pressed.connect(func():
 		Game.time_band = (Game.time_band + 1) % 4
 		Game.save_game()
 		_refresh_hud())
-	add_child(_time_button)
+
+
+## Alt kenara sabitlenmis buton. Ekran ne kadar uzun olursa olsun
+## basparmagin altinda kalir.
+func _bottom_button(label: String, x: float, w: float) -> Button:
+	var b := Button.new()
+	b.text = label
+	b.anchor_top = 1.0
+	b.anchor_bottom = 1.0
+	b.offset_left = x
+	b.offset_right = x + w
+	b.offset_top = -48.0
+	b.offset_bottom = -14.0
+	add_child(b)
+	return b
 
 
 func _build_widgets() -> void:
 	_reel = ReelMinigame.new()
-	_reel.position = Vector2(252, 148)
-	_reel.size = Vector2(94, 330)
 	_reel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_reel.finished.connect(_on_reel_finished)
 	add_child(_reel)
 
 	_power = PowerMeter.new()
-	_power.position = Vector2(40, 556)
-	_power.size = Vector2(280, 16)
 	_power.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_power)
 
@@ -197,7 +223,7 @@ func _enter_idle(message := "") -> void:
 	state = State.IDLE
 	_bite_mark.visible = false
 	_reel.stop()
-	bobber.position = DOCK_BOB
+	bobber.position = _dock_bob
 	if message != "":
 		_msg.text = message
 	_hint.text = "hold for power, release to cast"
@@ -224,8 +250,8 @@ func _release_cast() -> void:
 	state = State.FLYING
 	Audio.play_varied("cast_whoosh", -3.0)
 	var target := Vector2(
-		lerpf(236.0, 56.0, _cast_power),
-		lerpf(498.0, 326.0, _cast_power))
+		lerpf(size.x * 0.66, size.x * 0.16, _cast_power),
+		lerpf(size.y * 0.78, size.y * 0.51, _cast_power))
 	var tween := create_tween()
 	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(bobber, "position", target, 0.45)
