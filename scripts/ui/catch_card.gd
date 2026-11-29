@@ -30,7 +30,7 @@ func _ready() -> void:
 	_note_label = _make_label(11, Palette.MAUVE)
 	_note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tap_label = _make_label(10, Palette.PLUM)
-	_tap_label.text = "devam etmek icin dokun"
+	_tap_label.text = "tap to continue"
 
 
 func _make_label(fsize: int, col: Color) -> Label:
@@ -52,10 +52,10 @@ func show_catch(record: Dictionary, fish: FishData) -> void:
 	var is_new: bool = record.get("is_new", false)
 	var is_record: bool = record.get("is_record", false)
 	if is_new:
-		_badge_label.text = "DEFTERDE YENI SAYFA"
+		_badge_label.text = "NEW PAGE IN THE JOURNAL"
 		_badge_label.add_theme_color_override("font_color", Palette.GOLD)
 	elif is_record:
-		_badge_label.text = "YENI REKOR"
+		_badge_label.text = "NEW RECORD"
 		_badge_label.add_theme_color_override("font_color", Palette.AQUA)
 	else:
 		_badge_label.text = ""

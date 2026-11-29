@@ -1,7 +1,7 @@
 class_name FishData
 extends Resource
 ## Tek bir balik turunun tanimi. Yeni balik eklemek = yeni .tres dosyasi,
-## kod degisikligi gerekmez.
+## kod degisikligi gerekmez.  (tools/gen_fish.py uretir)
 
 enum Behaviour {
 	SMOOTH,   ## yavas, tahmin edilebilir — yeni baslayan dostu
@@ -13,28 +13,46 @@ enum Behaviour {
 
 enum TimeBand { MORNING, DAY, EVENING, NIGHT }
 
+## Dukkanda baligi hazirlama adimlari. Pullu baliklar kazinir,
+## derili baliklar yuzulur — tur basina farkli is.
+enum Prep {
+	SCALE,   ## pul kazima: kuyruktan basa, uc gecis
+	GUT,     ## karin boyunca tek kesi
+	FILLET,  ## sirt boyunca fileto
+	SKIN,    ## deri yuzme: yan boyunca kavisli cekis
+}
+
 @export var id: StringName = &""
-@export var display_name: String = "Balik"
+@export var display_name: String = "Fish"
 @export_multiline var grandpa_note: String = ""
 @export var sprite: Texture2D
 
-@export_group("Yakalama")
+@export_group("Hooking")
 ## 1-100. Baligin cubuktan kacma hizini ve ilerleme kaybini belirler.
 @export_range(1, 100, 1) var difficulty: int = 30
 @export var behaviour: Behaviour = Behaviour.MIXED
 
-@export_group("Boy ve Deger")
+@export_group("Size and value")
 @export var min_length_cm: float = 15.0
 @export var max_length_cm: float = 45.0
 ## Ham satis fiyatinin temeli. Pismis yemek bunun cok ustunde satar.
 @export var base_value: int = 20
 
-@export_group("Gorunme")
+@export_group("Spawning")
 @export var regions: Array[StringName] = [&"dede_golu"]
 @export var time_bands: Array[int] = [0, 1, 2, 3]
 @export_range(0.0, 10.0, 0.1) var rarity_weight: float = 1.0
 ## Bu baligi yakalamak icin gereken minimum atis gucu (0-1).
 @export_range(0.0, 1.0, 0.05) var min_cast_power: float = 0.0
+
+@export_group("Kitchen")
+@export var prep_steps: Array[int] = [Prep.GUT, Prep.FILLET]
+
+@export_group("Traps")
+## KURAL: kapan asla deftere yeni sayfa acmaz, rekor ya da yildiz vermez.
+## Kapan dukkanin hammaddesini saglar, oltanin isini calmaz.
+@export var trappable: bool = false
+@export var trap_weight: float = 0.0
 
 
 func roll_length(performance: float) -> float:
@@ -57,3 +75,44 @@ func value_for(length_cm: float, stars: int) -> int:
 	var length_mult := lerpf(0.8, 1.7, norm)
 	var star_mult := [1.0, 1.25, 1.55, 2.1][stars] as float
 	return int(round(base_value * length_mult * star_mult))
+
+
+## Hazirlik adiminin cizim yollari. Balik dikdortgeni icinde 0-1 normalize.
+## Bir adim birden fazla cekis icerebilir (pul kazima uc gecis).
+static func strokes_for(step: int) -> Array:
+	match step:
+		Prep.SCALE:
+			return [
+				PackedVector2Array([Vector2(0.86, 0.34), Vector2(0.16, 0.30)]),
+				PackedVector2Array([Vector2(0.86, 0.52), Vector2(0.16, 0.50)]),
+				PackedVector2Array([Vector2(0.86, 0.70), Vector2(0.18, 0.68)]),
+			]
+		Prep.GUT:
+			return [PackedVector2Array([
+				Vector2(0.24, 0.74), Vector2(0.48, 0.80), Vector2(0.74, 0.76)])]
+		Prep.FILLET:
+			return [PackedVector2Array([
+				Vector2(0.18, 0.40), Vector2(0.50, 0.34), Vector2(0.84, 0.42)])]
+		Prep.SKIN:
+			return [PackedVector2Array([
+				Vector2(0.16, 0.56), Vector2(0.38, 0.40),
+				Vector2(0.62, 0.44), Vector2(0.86, 0.58)])]
+	return []
+
+
+static func step_name(step: int) -> String:
+	match step:
+		Prep.SCALE: return "Scale it"
+		Prep.GUT: return "Gut it"
+		Prep.FILLET: return "Fillet it"
+		Prep.SKIN: return "Skin it"
+	return "?"
+
+
+static func step_hint(step: int) -> String:
+	match step:
+		Prep.SCALE: return "drag tail to head, three passes"
+		Prep.GUT: return "one clean cut along the belly"
+		Prep.FILLET: return "follow the spine"
+		Prep.SKIN: return "peel along the side"
+	return ""

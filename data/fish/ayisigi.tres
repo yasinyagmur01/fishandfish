@@ -6,8 +6,8 @@
 [resource]
 script = ExtResource("1_script")
 id = &"ayisigi"
-display_name = "Ay Isigi Sazani"
-grandpa_note = "Omrumde bir kez gordum, tutamadim. Dolunayda, golun tam ortasinda. Belki sen tutarsin. Umarim tutarsin."
+display_name = "Moonlit Carp"
+grandpa_note = "I saw it once in my whole life, and I didn't land it. Full moon, dead centre of the lake. Maybe you will. I hope you do."
 sprite = ExtResource("2_sprite")
 difficulty = 95
 behaviour = 4
@@ -18,3 +18,6 @@ regions = Array[StringName]([&"dede_golu"])
 time_bands = Array[int]([3])
 rarity_weight = 0.12
 min_cast_power = 0.75
+prep_steps = Array[int]([0, 1, 2])
+trappable = false
+trap_weight = 0.0

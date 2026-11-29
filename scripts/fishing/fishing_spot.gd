@@ -36,9 +36,10 @@ var _bite_mark: Label
 var _money_label: Label
 var _bait_label: Label
 var _dex_label: Label
+var _satchel_label: Label
 var _time_button: Button
 
-const TIME_NAMES := ["Sabah", "Gunduz", "Aksam", "Gece"]
+const TIME_NAMES := ["Morning", "Day", "Evening", "Night"]
 
 
 func _ready() -> void:
@@ -53,7 +54,7 @@ func _ready() -> void:
 	Game.bait_changed.connect(func(_v): _refresh_hud())
 	Game.dex_updated.connect(func(_a, _b): _refresh_hud())
 	_refresh_hud()
-	_enter_idle("Dedenin golu. Basili tut, birak.")
+	_enter_idle("Grandad's lake. Hold, then let go.")
 
 	# gelistirici kisayolu:  godot . ++ --demo
 	if OS.get_cmdline_user_args().has("--demo"):
@@ -101,6 +102,7 @@ func _build_hud() -> void:
 	_money_label = _make_label(12, Palette.GOLD, Vector2(10, 8), 110)
 	_bait_label = _make_label(12, Palette.AQUA, Vector2(10, 24), 110)
 	_dex_label = _make_label(12, Palette.CREAM, Vector2(10, 40), 150)
+	_satchel_label = _make_label(12, Palette.PEACH, Vector2(10, 56), 150)
 
 	_msg = _make_label(14, Palette.WHITE, Vector2(20, 236), 320,
 			HORIZONTAL_ALIGNMENT_CENTER)
@@ -113,31 +115,33 @@ func _build_hud() -> void:
 	_bite_mark.visible = false
 
 	var journal_btn := Button.new()
-	journal_btn.text = "Defter"
+	journal_btn.text = "Journal"
 	journal_btn.position = Vector2(10, 592)
 	journal_btn.size = Vector2(74, 34)
 	journal_btn.pressed.connect(func(): _journal.open())
 	add_child(journal_btn)
 
-	var sell_btn := Button.new()
-	sell_btn.text = "Canta sat"
-	sell_btn.position = Vector2(92, 592)
-	sell_btn.size = Vector2(88, 34)
-	sell_btn.pressed.connect(_sell_satchel)
-	add_child(sell_btn)
+	var shop_btn := Button.new()
+	shop_btn.text = "To the shop"
+	shop_btn.position = Vector2(92, 592)
+	shop_btn.size = Vector2(104, 34)
+	shop_btn.pressed.connect(func():
+		Game.save_game()
+		get_tree().change_scene_to_file("res://scenes/shop.tscn"))
+	add_child(shop_btn)
 
 	var bait_btn := Button.new()
-	bait_btn.text = "+Yem"
-	bait_btn.position = Vector2(188, 592)
-	bait_btn.size = Vector2(62, 34)
+	bait_btn.text = "+Bait"
+	bait_btn.position = Vector2(204, 592)
+	bait_btn.size = Vector2(58, 34)
 	bait_btn.pressed.connect(func():
 		Game.bait += 10
 		Game.bait_changed.emit(Game.bait))
 	add_child(bait_btn)
 
 	_time_button = Button.new()
-	_time_button.position = Vector2(258, 592)
-	_time_button.size = Vector2(92, 34)
+	_time_button.position = Vector2(270, 592)
+	_time_button.size = Vector2(80, 34)
 	_time_button.pressed.connect(func():
 		Game.time_band = (Game.time_band + 1) % 4
 		Game.save_game()
@@ -178,26 +182,12 @@ func _build_widgets() -> void:
 
 func _refresh_hud() -> void:
 	_money_label.text = "%d TL" % Game.money
-	_bait_label.text = "Yem: %d" % Game.bait
+	_bait_label.text = "Bait: %d" % Game.bait
 	var d := Game.dex_completion()
-	_dex_label.text = "Defter: %d / %d" % [d.x, d.y]
+	_dex_label.text = "Journal: %d / %d" % [d.x, d.y]
+	_satchel_label.text = "Satchel: %d" % Game.satchel.size()
 	if _time_button != null:
 		_time_button.text = TIME_NAMES[Game.time_band]
-
-
-func _sell_satchel() -> void:
-	if Game.satchel.is_empty():
-		_msg.text = "Canta bos."
-		return
-	var total := 0
-	for r in Game.satchel:
-		total += int(r["value"])
-	var count := Game.satchel.size()
-	Game.satchel.clear()
-	Game.add_money(total)
-	Game.save_game()
-	_msg.text = "%d balik, %d TL" % [count, total]
-	_hint.text = "(dukkan gelince pismis fiyatina satacagiz)"
 
 
 ## ---------------------------------------------------------------- durumlar
@@ -209,25 +199,25 @@ func _enter_idle(message := "") -> void:
 	bobber.position = DOCK_BOB
 	if message != "":
 		_msg.text = message
-	_hint.text = "basili tut = guc,  birak = at"
+	_hint.text = "hold for power, release to cast"
 	_line_layer.queue_redraw()
 
 
 func _begin_charge() -> void:
 	if Game.bait <= 0:
-		_msg.text = "Yem bitti."
-		_hint.text = "asagidan yem al"
+		_msg.text = "Out of bait."
+		_hint.text = "grab some below"
 		return
 	state = State.CHARGING
 	_msg.text = ""
-	_hint.text = "birak"
+	_hint.text = "release"
 	_power.begin()
 
 
 func _release_cast() -> void:
 	_cast_power = _power.finish()
 	if not Game.spend_bait():
-		_enter_idle("Yem bitti.")
+		_enter_idle("Out of bait.")
 		return
 	state = State.FLYING
 	var target := Vector2(
@@ -238,7 +228,7 @@ func _release_cast() -> void:
 	tween.tween_property(bobber, "position", target, 0.45)
 	tween.finished.connect(_on_cast_landed)
 	_msg.text = ""
-	_hint.text = "bekle..."
+	_hint.text = "waiting..."
 
 
 func _on_cast_landed() -> void:
@@ -255,7 +245,7 @@ func _enter_bite() -> void:
 	_bite_mark.position = bobber.position + Vector2(-10, -42)
 	_bite_mark.visible = true
 	_msg.text = ""
-	_hint.text = "DOKUN!"
+	_hint.text = "TAP!"
 	Input.vibrate_handheld(60)
 
 
@@ -263,7 +253,7 @@ func _enter_reeling() -> void:
 	state = State.REELING
 	_bite_mark.visible = false
 	_msg.text = ""
-	_hint.text = "basili tut = yukari"
+	_hint.text = "hold to reel up"
 	_reel.start(_hooked, Game.bar_size())
 
 
@@ -273,7 +263,7 @@ func _on_reel_finished(success: bool, performance: float) -> void:
 		state = State.RESULT
 		_card.show_catch(record, _hooked)
 	else:
-		_enter_idle("Kacti.")
+		_enter_idle("It got away.")
 
 
 ## ---------------------------------------------------------------- dongu
@@ -293,7 +283,7 @@ func _process(delta: float) -> void:
 			_timer -= delta
 			_bite_mark.visible = fmod(_timer, 0.2) > 0.08
 			if _timer <= 0.0:
-				_enter_idle("Kacirdi. Yem gitti.")
+				_enter_idle("Missed it. Lost the bait.")
 
 
 ## ---------------------------------------------------------------- girdi
@@ -334,4 +324,4 @@ func _unhandled_input(event: InputEvent) -> void:
 		State.RESULT:
 			if down:
 				_card.dismiss()
-				_enter_idle("Tekrar?")
+				_enter_idle("Again?")

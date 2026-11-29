@@ -2,18 +2,17 @@
 
 Mobil, dikey, pixel art, cosy balık tutma oyunu. Godot 4.7.
 
-Dedenden kalan defteri doldurmaya çalışıyorsun. İleride tuttuğun balıklar
-dedenin İngiltere'deki fish & chips dükkânına gidecek.
+Dedenden kalan defteri dolduruyorsun, dedenden kalan fish & chips dükkânını
+işletiyorsun.
 
-**Şu anki durum:** birinci mekanik (balık tutma) oynanabilir. Dükkân, bölgeler
-ve gerçek sanat henüz yok.
+**Oyunun dili İngilizce.** Kod yorumları Türkçe.
+
+**Şu anki durum:** tam oynanış döngüsü çalışıyor — tut, taşı, temizle,
+kızart, servis et. Bölgeler, kapanlar ve gerçek sanat henüz yok.
 
 ---
 
 ## Çalıştırma
-
-Godot 4.7.2 `C:\Users\yasin\Godot\Godot_v4.7.2-stable_win64.exe` içinde.
-Projeyi aç, F5. Ya da komut satırından:
 
 ```powershell
 & "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --path .
@@ -23,21 +22,63 @@ Masaüstünde fare ve boşluk tuşu dokunma yerine geçer.
 
 ---
 
-## Oyun döngüsü
+## Tam döngü
 
 ```
-IDLE -> (basılı tut) CHARGING -> (bırak) FLYING -> WAITING
-     -> BITE -> (dokun) REELING -> RESULT -> IDLE
+       GÖL                           DÜKKÂN
+  ┌──────────────┐             ┌──────────────────┐
+  │ basılı tut   │             │ balığı seç       │
+  │ bırak → at   │             │ patatesleri at   │
+  │ bekle        │  çanta      │ temizle (kaydır) │   para
+  │ "!" → dokun  │ ─────────▶  │ balığı kızart    │ ───────▶ olta/dükkân
+  │ makarayı çevir│            │ servis et        │
+  └──────────────┘             └──────────────────┘
+         │                              ▲
+         └── defter (sadece oltayla) ───┘
 ```
 
-Tek parmak kuralı: her etkileşim ekranın **herhangi bir yerine** dokunmak ya da
-basılı tutmaktır. Hiçbir şey sürüklenmez, hiçbir şey ekranın üst köşesinde değil.
+**Tek parmak kuralı:** göldeki her etkileşim ekranın herhangi bir yerine
+dokunmak ya da basılı tutmaktır. Dükkânda tek ek hareket, kesim çizgisi
+boyunca **kaydırma** — bıçak çekmek gibi, tek başparmakla doğal.
 
-- **Atış gücü** uzağa atmayı ödüllendirir; bazı balıkların `min_cast_power`'ı var.
-- **Isırma** 0.8 saniyelik bir pencere. Kaçırırsan yem gider.
-- **Makara** Stardew mantığı: basılı tut = çubuk yukarı, bırak = düşer.
-- **Boy ve yıldız** ne kadar iyi oynadığına bağlı — aynı balığı tekrar tutmak
-  rekor avı demek, boşa gitmez.
+### Göl
+
+- **Atış gücü** uzağa atmayı ödüllendirir; bazı balıkların `min_cast_power`'ı var
+- **Isırma** 0.8 saniyelik pencere; kaçırırsan yem gider
+- **Makara** Stardew mantığı: basılı tut = yukarı, bırak = düşer
+- **Boy ve yıldız** oynayış kalitesine bağlı → rekor avı anlamlı
+
+### Dükkân
+
+Balık burada **para değil malzeme**. Tek para musluğu dükkân.
+
+1. Çantadan balık seç
+2. **Patatesleri at** — 22 saniye. Ne zaman atacağın sana kalmış, asıl beceri bu
+3. **Temizle** — tür başına farklı: pullu balık kazınır, derili balık yüzülür
+4. **Balığı kızart** — 9 saniye
+5. **Servis et**
+
+Patatesler hazır olunca uyarı gelir ama **hiçbir ceza yok**. Erken servis
+edebilirsin, sadece kalite düşer. Zaman baskısı sayaçtan değil, kızarmış
+patatesi bekletmek istememenden gelir.
+
+Menüye girmeyen balık **"Sell raw"** ile yan taraftaki balıkçıya gider —
+pişmişin çok altında.
+
+---
+
+## Ekonomi
+
+| sabit | değer | nerede |
+|---|---|---|
+| `DISH_MULTIPLIER` | 3.2 | `shop.gd` — pişmiş yemek ham balığın kaç katı |
+| `QUALITY_FLOOR` | 0.55 | `shop.gd` — en kötü servisin aldığı oran |
+
+Yani pişirmek her zaman ham satmanın **1.76x – 3.2x** üstünde. Bu aralık
+bilerek geniş: beceri ödüllendirilir ama kötü bir servis bile ham satıştan
+iyidir, yani oyuncu asla cezalandırılmış hissetmez.
+
+Kalite ağırlıkları: bıçak %35, patates %35, kızartma %30.
 
 ---
 
@@ -45,13 +86,15 @@ basılı tutmaktır. Hiçbir şey sürüklenmez, hiçbir şey ekranın üst kö�
 
 | yol | ne |
 |---|---|
-| `scripts/fish_data.gd` | Bir balık türünün tanımı (Resource) |
+| `scripts/fish_data.gd` | Balık türü tanımı + hazırlık adımı yolları |
 | `scripts/game_state.gd` | Para, yem, çanta, deck, kayıt. Autoload: `Game` |
-| `scripts/palette.gd` | **Oyunun tek paleti.** Başka hiçbir yerde hex yazılmaz |
+| `scripts/palette.gd` | **Oyunun tek paleti.** Başka yerde hex yazılmaz |
 | `scripts/fishing/reel_minigame.gd` | Makara mekaniği ve his ayarları |
-| `scripts/fishing/fishing_spot.gd` | Durum makinesi, HUD, girdi |
+| `scripts/fishing/fishing_spot.gd` | Göl durum makinesi |
+| `scripts/shop/prep_minigame.gd` | Temizleme: çizgi takip etme |
+| `scripts/shop/fryer.gd` | Fritöz ve yumuşak zaman baskısı |
+| `scripts/shop/shop.gd` | Dükkân akışı ve ödeme hesabı |
 | `scripts/ui/journal.gd` | Dedenin defteri (fishdeck) |
-| `scripts/ui/catch_card.gd` | Yakalama kartı |
 | `data/fish/*.tres` | Balıklar — kod değiştirmeden eklenir |
 | `tools/gen_art.py` | **Geçici** pixel art üreteci |
 | `tools/gen_fish.py` | `data/fish/*.tres` üreteci |
@@ -61,72 +104,87 @@ basılı tutmaktır. Hiçbir şey sürüklenmez, hiçbir şey ekranın üst kö�
 
 ## Dengeyi ayarlama
 
-### Hissi değiştirmek
+### Makara hissi
 
 `scripts/fishing/reel_minigame.gd` başındaki sabitler. Başka yere dokunma.
 
 | sabit | şu an | ne yapar |
 |---|---|---|
-| `LIFT` | 3.6 | basılı tutarken yukarı ivme — büyüt = daha tepkili |
+| `LIFT` | 3.6 | basılı tutarken yukarı ivme |
 | `GRAVITY` | 2.10 | bırakınca düşüş |
-| `MAX_SPEED` | 1.70 | çubuğun tavan hızı. **Balık hızından yüksek kalmalı**, yoksa mükemmel oyuncu bile tutamaz |
-| `FILL_RATE` | 0.36 | çubuk balığın üstündeyken saniyede dolum |
+| `MAX_SPEED` | 1.70 | çubuğun tavan hızı. **Balık hızından yüksek kalmalı** |
+| `FILL_RATE` | 0.36 | çubuk balığın üstündeyken dolum |
 | `DRAIN_BASE` | 0.15 | dışındayken kayıp |
-| `DRAIN_RAMP` | 0.06 | uzayan mücadelede gerilim — berabere kalmayı önler |
+| `DRAIN_RAMP` | 0.06 | uzayan mücadelede gerilim, berabere kalmayı önler |
+
+### Temizleme hissi
+
+`scripts/shop/prep_minigame.gd`: `MAX_DEV` (bu kadar sapma = sıfır puan),
+`START_TOL` (çekişe başlama toleransı), `DONE_T`.
+
+Kesim yolları `fish_data.gd` → `strokes_for()`. Balık dikdörtgeni içinde
+0-1 normalize koordinat.
 
 ### Balıkları değiştirmek
 
-`tools/gen_fish.py` içindeki tabloyu düzenle, çalıştır:
+`tools/gen_fish.py` içindeki tabloyu düzenle:
 
 ```powershell
 python tools/gen_fish.py
 ```
 
-Ya da Godot editöründe `.tres` dosyalarını tek tek düzenle — ama o zaman script
-üzerine yazar, biri ya da diğeri.
-
 **Önemli kural:** `difficulty` zorluğu belirler, `behaviour` sadece karakteri.
-Bu ayrım bozulursa "kolay ama fırlayan" bir balık "zor ama dipçi"den zor olur.
+Bu ayrım bozulursa "kolay ama fırlayan" balık "zor ama dipçi"den zor olur.
 
 ### Dengeyi ölçmek
-
-Elle oynayarak denge ölçülmez, varyans yanıltır. Bu tablo gerçeği gösterir:
 
 ```powershell
 & "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --headless --path . --script res://tools/balance_test.gd
 ```
 
-Her balığı 40 kez "ustalaşmış oyuncu" ile simüle eder. Beklenen: zorluk arttıkça
-yakalama oranı düzgün düşsün. Bir balık komşusundan ters duruyorsa davranış
-zorluğu eziyordur.
+Her balığı 40 kez "ustalaşmış oyuncu" ile simüle eder.
 
 **Mevcut referans (bunu bozmadan ayarla):**
 
 | balık | zorluk | başlangıç oltası | gelişmiş olta |
 |---|---|---|---|
-| Kızılkanat | 8 | 100% | 100% |
-| Sazan | 22 | 100% | 100% |
-| Tatlısu Levreği | 35 | 100% | 100% |
-| Alabalık | 48 | 83% | 100% |
-| Yılan Balığı | 58 | 100% | 100% |
-| Yayın | 66 | 93% | 100% |
-| Turna | 78 | 23% | 83% |
-| Ay Işığı Sazanı | 95 | 8% | 35% |
+| Rudd | 8 | 100% | 100% |
+| Carp | 22 | 100% | 100% |
+| Perch | 35 | 100% | 100% |
+| Brown Trout | 48 | 83% | 100% |
+| Eel | 58 | 100% | 100% |
+| Catfish | 66 | 93% | 100% |
+| Pike | 78 | 23% | 83% |
+| Moonlit Carp | 95 | 8% | 35% |
 
-Ortalama mücadele süresi 2-6 saniye. Mobil için doğru aralık.
-
-Turna'nın başlangıç oltasında %23 olması kasıtlı: olta yükseltmesini anlamlı
+Pike'ın başlangıç oltasında %23 olması kasıtlı: olta yükseltmesini anlamlı
 kılıyor. Olta sayı büyütmez, **kapı açar**.
 
-### Geliştirici kısayolu
-
-Doğrudan makara ekranına girip his ayarı yapmak için:
+### Geliştirici kısayolları
 
 ```powershell
+# dogrudan makara ekrani, belirli balikla
 & "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --path . ++ --demo --fish=turna
+
+# dukkan dongusunu bastan sona otomatik oynat
+& "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --path . res://scenes/shop.tscn ++ --demo
 ```
 
-`ReelMinigame.autopilot = true` çubuğu otomatik sürer — "mükemmel oyuncu" referansı.
+`ReelMinigame.autopilot` ve `PrepMinigame.autopilot` "mükemmel oyuncu"
+referansıdır.
+
+---
+
+## Kapan kuralı (henüz yapılmadı, ama veri hazır)
+
+`FishData` içinde `trappable` ve `trap_weight` var. Kapan geldiğinde
+**bu kural bozulmayacak:**
+
+> Kapan asla deftere yeni sayfa açmaz, asla rekor boy vermez, asla yıldız
+> vermez. Kapan dükkânın hammaddesini sağlar, oltanın işini çalmaz.
+
+Olta = keşif, rekor, nadir balık. Kapan = toplu, sıradan, bilinen.
+Bu kural bozulursa oyuncu bir daha oltayı eline almaz.
 
 ---
 
@@ -135,14 +193,12 @@ Doğrudan makara ekranına girip his ayarı yapmak için:
 **Buradaki her görsel geçici ve kodla üretildi.** `python tools/gen_art.py`
 yeniden üretir. Amacı mekaniği oynanabilir kılmak, güzel görünmek değil.
 
-Gerçek sanat gelince: `tools/gen_art.py` ve ürettiği PNG'ler silinir,
-`assets/sprites/` elle çizilmiş dosyalarla değişir. Kod tarafında hiçbir şey
-değişmez — sprite'lar `.tres` üzerinden bağlı.
+Gerçek sanat gelince `tools/gen_art.py` silinir, `assets/sprites/` elle
+çizilmiş dosyalarla değişir. Kod tarafında hiçbir şey değişmez.
 
-Palet `scripts/palette.gd` içinde tek yerde. Paleti değiştirmek tüm oyunun ruh
-halini değiştirir.
+Palet `scripts/palette.gd` içinde tek yerde.
 
-### Godot pixel art ayarları (zaten yapıldı)
+### Godot pixel art ayarları (yapıldı)
 
 - Texture filter: **Nearest**
 - Taban çözünürlük: **360x640** dikey
@@ -153,12 +209,12 @@ halini değiştirir.
 
 ## Sırada ne var
 
-1. **His ayarı** — gerçek telefonda oynayıp `reel_minigame.gd` sabitlerini
-   ayarlamak. Bundan önce başka hiçbir şey yapılmamalı.
-2. Titreşim ve ses (ısırma anı şu an sessiz, en büyük eksik)
-3. Pixel font + UI teması (butonlar şu an Godot varsayılanı)
-4. Saat/hava döngüsü (şu an alttaki butonla elle değişiyor)
-5. Dükkân mekaniği — balık para vermesin, **malzeme** versin; tek para musluğu
-   dükkân olsun. Menüde olmayan balık yan taraftaki balıkçıya ham satılır,
-   pişmiş değerin ~%20'si.
-6. İkinci bölge (nehir kenarı), dedenin istekleriyle açılır
+1. **Gerçek telefonda his ayarı.** Makara ve temizleme sabitlerini parmakla
+   oynayarak ayarlamak. Bundan önce başka şey yapılmamalı.
+2. **Ses ve titreşim.** Isırma anı, bıçak çekişi, cızırtı. En büyük eksik.
+3. **Misina gerginliği** — basılı tutmanın bir maliyeti olsun; aynı parmağa
+   ikinci karar ekler, mekaniğin ömrünü uzatır.
+4. Pixel font + UI teması (butonlar şu an Godot varsayılanı)
+5. Saat/hava döngüsü (şu an elle değişiyor)
+6. Kapanlar (kural yukarıda)
+7. İkinci bölge: nehir kenarı, dedenin istekleriyle açılır

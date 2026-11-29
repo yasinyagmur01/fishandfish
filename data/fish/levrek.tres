@@ -6,8 +6,8 @@
 [resource]
 script = ExtResource("1_script")
 id = &"levrek"
-display_name = "Tatlisu Levregi"
-grandpa_note = "Dikenlerine dikkat et. Elimdeki su izi goruyor musun? Elli yil once bir levrek, bir de benim inadim."
+display_name = "Perch"
+grandpa_note = "Mind the spines. See this scar on my hand? Fifty years ago. One perch, and my own stubbornness."
 sprite = ExtResource("2_sprite")
 difficulty = 35
 behaviour = 1
@@ -18,3 +18,6 @@ regions = Array[StringName]([&"dede_golu"])
 time_bands = Array[int]([0, 1, 2])
 rarity_weight = 1.8
 min_cast_power = 0.15
+prep_steps = Array[int]([0, 1, 2])
+trappable = true
+trap_weight = 1.5

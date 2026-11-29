@@ -6,8 +6,8 @@
 [resource]
 script = ExtResource("1_script")
 id = &"kizilkanat"
-display_name = "Kizilkanat"
-grandpa_note = "Ilk tuttugun balik bu olacak, benimki de oyleydi. Kucumseme; bir cocugu balikci yapan balik en buyugu degil, ilkidir."
+display_name = "Rudd"
+grandpa_note = "This will be your first fish. Mine was too. Don't look down on it: what makes a child a fisherman isn't the biggest catch, it's the first one."
 sprite = ExtResource("2_sprite")
 difficulty = 8
 behaviour = 3
@@ -18,3 +18,6 @@ regions = Array[StringName]([&"dede_golu"])
 time_bands = Array[int]([0, 1, 2, 3])
 rarity_weight = 3.0
 min_cast_power = 0.0
+prep_steps = Array[int]([0, 1])
+trappable = true
+trap_weight = 3.0

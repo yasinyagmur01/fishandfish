@@ -60,7 +60,7 @@ func _rebuild() -> void:
 	_rows.clear()
 
 	var done := Game.dex_completion()
-	_header.text = "Dedenin Defteri   %d / %d" % [done.x, done.y]
+	_header.text = "Grandad's Journal   %d / %d" % [done.x, done.y]
 
 	for fish in Game.all_fish:
 		if not fish.regions.has(Game.current_region):
@@ -120,10 +120,10 @@ func _make_row(fish: FishData) -> Control:
 		var star_text := ""
 		for i in 3:
 			star_text += "*" if i < stars else "-"
-		stat.text = "rekor %.1f cm   %s   x%d" % [
+		stat.text = "best %.1f cm   %s   x%d" % [
 			float(entry.get("best_cm", 0.0)), star_text, int(entry.get("count", 0))]
 	else:
-		stat.text = "henuz tutulmadi"
+		stat.text = "not caught yet"
 		stat.add_theme_color_override("font_color", Palette.PLUM)
 	col.add_child(stat)
 

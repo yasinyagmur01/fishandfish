@@ -3,7 +3,7 @@ extends Node
 ## Autoload oldugu icin her yerden "Game." ile erisilir.
 
 const SAVE_PATH := "user://fishandfish_save.json"
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 
 signal money_changed(amount: int)
 signal bait_changed(amount: int)
@@ -16,9 +16,10 @@ var bait: int = 15
 var rod_level: int = 0            ## 0..3, cubuk boyunu buyutur
 var current_region: StringName = &"dede_golu"
 var time_band: int = FishData.TimeBand.EVENING
+var dishes_served: int = 0
 
-## Yakalanan ama henuz dukkana goturulmemis baliklar.
-## Her kayit: { id, length_cm, stars, value }
+## Yakalanan ama henuz dukkanda kullanilmamis baliklar.
+## Her kayit: { id, name, length_cm, stars, value, source }
 var satchel: Array[Dictionary] = []
 
 ## Deck: { fish_id: { count, best_cm, best_stars } }
@@ -27,7 +28,7 @@ var dex: Dictionary = {}
 var all_fish: Array[FishData] = []
 
 const ROD_BAR_SIZE := [0.20, 0.24, 0.28, 0.33]
-const ROD_NAMES := ["Dedenin Eski Oltasi", "Bambu Olta", "Fiber Olta", "Dedenin Yadigari"]
+const ROD_NAMES := ["Grandad's old rod", "Bamboo rod", "Fibre rod", "The heirloom"]
 
 
 func _ready() -> void:
@@ -49,7 +50,7 @@ func _load_fish_database() -> void:
 		if res is FishData:
 			all_fish.append(res)
 	all_fish.sort_custom(func(a, b): return a.difficulty < b.difficulty)
-	print("[Game] %d balik yuklendi" % all_fish.size())
+	print("[Game] %d fish loaded" % all_fish.size())
 
 
 func fish_by_id(fish_id: StringName) -> FishData:
@@ -103,15 +104,17 @@ func add_money(amount: int) -> void:
 	money_changed.emit(money)
 
 
+## Oltayla yakalama. Deftere SADECE buradan sayfa eklenir.
 func register_catch(fish: FishData, performance: float) -> Dictionary:
 	var length := fish.roll_length(performance)
 	var stars := fish.stars_for(performance)
 	var record := {
-		"id": fish.id,
+		"id": String(fish.id),
 		"name": fish.display_name,
 		"length_cm": length,
 		"stars": stars,
 		"value": fish.value_for(length, stars),
+		"source": "rod",
 	}
 	satchel.append(record)
 
@@ -132,6 +135,12 @@ func register_catch(fish: FishData, performance: float) -> Dictionary:
 	return record
 
 
+func remove_from_satchel(record: Dictionary) -> void:
+	var idx := satchel.find(record)
+	if idx >= 0:
+		satchel.remove_at(idx)
+
+
 func dex_entry(fish_id: StringName) -> Dictionary:
 	return dex.get(fish_id, {})
 
@@ -142,12 +151,12 @@ func is_discovered(fish_id: StringName) -> bool:
 
 func dex_completion() -> Vector2i:
 	var total := 0
-	for f in all_fish:
-		if f.regions.has(current_region):
-			total += 1
 	var found := 0
 	for f in all_fish:
-		if f.regions.has(current_region) and dex.has(f.id):
+		if not f.regions.has(current_region):
+			continue
+		total += 1
+		if dex.has(f.id):
 			found += 1
 	return Vector2i(found, total)
 
@@ -165,6 +174,7 @@ func save_game() -> void:
 		"rod_level": rod_level,
 		"region": String(current_region),
 		"time_band": time_band,
+		"dishes_served": dishes_served,
 		"satchel": satchel,
 		"dex": dex_plain,
 	}
@@ -191,6 +201,7 @@ func load_game() -> void:
 	rod_level = int(parsed.get("rod_level", 0))
 	current_region = StringName(parsed.get("region", "dede_golu"))
 	time_band = int(parsed.get("time_band", FishData.TimeBand.EVENING))
+	dishes_served = int(parsed.get("dishes_served", 0))
 	satchel.clear()
 	for r in parsed.get("satchel", []):
 		satchel.append(r as Dictionary)
@@ -203,6 +214,7 @@ func reset_save() -> void:
 	money = 0
 	bait = 15
 	rod_level = 0
+	dishes_served = 0
 	satchel.clear()
 	dex.clear()
 	save_game()

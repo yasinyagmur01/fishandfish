@@ -6,8 +6,8 @@
 [resource]
 script = ExtResource("1_script")
 id = &"alabalik"
-display_name = "Alabalik"
-grandpa_note = "Suyun en hizlisi. Safakta ve aksamustu cikar. Yakalayinca bagirma, gol duyar."
+display_name = "Brown Trout"
+grandpa_note = "Fastest thing in the water. Comes out at dawn and at dusk. When you land one, don't shout. The lake hears you."
 sprite = ExtResource("2_sprite")
 difficulty = 48
 behaviour = 4
@@ -18,3 +18,6 @@ regions = Array[StringName]([&"dede_golu"])
 time_bands = Array[int]([0, 2])
 rarity_weight = 1.4
 min_cast_power = 0.3
+prep_steps = Array[int]([1, 2])
+trappable = false
+trap_weight = 0.0

@@ -6,8 +6,8 @@
 [resource]
 script = ExtResource("1_script")
 id = &"turna"
-display_name = "Turna"
-grandpa_note = "Golun kurdu. Kucuk baliklari o yer, oltani da koparir. Saglam misina al, sonra konusuruz."
+display_name = "Pike"
+grandpa_note = "The wolf of the lake. It eats the small fish, and it will take your line with it. Get a proper one first, then we'll talk."
 sprite = ExtResource("2_sprite")
 difficulty = 78
 behaviour = 4
@@ -18,3 +18,6 @@ regions = Array[StringName]([&"dede_golu"])
 time_bands = Array[int]([1, 2])
 rarity_weight = 0.7
 min_cast_power = 0.5
+prep_steps = Array[int]([0, 1, 2])
+trappable = false
+trap_weight = 0.0

@@ -6,8 +6,8 @@
 [resource]
 script = ExtResource("1_script")
 id = &"sazan"
-display_name = "Sazan"
-grandpa_note = "Sabirli baliktir sazan. Acele edenin oltasina gelmez. Baban da hic tutamadi, hep acelesi vardi."
+display_name = "Carp"
+grandpa_note = "The carp is a patient fish. It won't come to a hurried line. Your father never caught one. He was always in a rush."
 sprite = ExtResource("2_sprite")
 difficulty = 22
 behaviour = 0
@@ -18,3 +18,6 @@ regions = Array[StringName]([&"dede_golu"])
 time_bands = Array[int]([0, 1, 2, 3])
 rarity_weight = 2.2
 min_cast_power = 0.0
+prep_steps = Array[int]([0, 1, 2])
+trappable = true
+trap_weight = 2.0

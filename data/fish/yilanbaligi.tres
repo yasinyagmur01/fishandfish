@@ -6,8 +6,8 @@
 [resource]
 script = ExtResource("1_script")
 id = &"yilanbaligi"
-display_name = "Yilan Baligi"
-grandpa_note = "Gece baligi. Eline aldiginda kaygan gelir, birakma. Hayatta da oyle seyler var."
+display_name = "Eel"
+grandpa_note = "A night fish. It turns slippery the moment you hold it. Don't let go. Some things in life are like that."
 sprite = ExtResource("2_sprite")
 difficulty = 58
 behaviour = 2
@@ -18,3 +18,6 @@ regions = Array[StringName]([&"dede_golu"])
 time_bands = Array[int]([3])
 rarity_weight = 0.8
 min_cast_power = 0.35
+prep_steps = Array[int]([3, 1])
+trappable = true
+trap_weight = 1.0

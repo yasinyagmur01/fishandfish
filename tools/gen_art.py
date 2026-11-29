@@ -323,4 +323,94 @@ for x in range(0, 52):
             g[x, y] = P["moss0"]
 
 bg.save(os.path.join(SPR_DIR, "lake_bg.png"))
+
+# ----------------------------------------------------------- dukkan ici
+# Duzen notu: fritozler y56-124, hazirlik tezgahi y146-430,
+# canta paneli y496-560. Duvar susu bunlarin arasindaki bosluga girmeli.
+shop = Image.new("RGBA", (BW, BH), P["night1"])
+sg = shop.load()
+srnd = random.Random(21)
+
+
+def blend(a, b, f):
+    return tuple(int(a[k] + (b[k] - a[k]) * f) for k in range(4))
+
+
+WALL_BOT = 150
+COUNTER_BOT = 470
+
+TILE_A = blend(P["cream"], P["teal0"], 0.34)
+TILE_B = blend(P["cream"], P["teal0"], 0.42)
+GROUT = blend(P["teal0"], P["night0"], 0.40)
+
+for y in range(WALL_BOT):
+    for x in range(BW):
+        base = TILE_A if ((x // 15) + (y // 13)) % 2 == 0 else TILE_B
+        if x % 15 == 0 or y % 13 == 0:
+            base = GROUT
+        sg[x, y] = base
+
+# yagmurlu kucuk pencere — iki fritozun arasindaki bosluga
+WX0, WY0, WX1, WY1 = 142, 46, 218, 120
+for y in range(WY0, WY1):
+    for x in range(WX0, WX1):
+        f = (y - WY0) / float(WY1 - WY0)
+        sg[x, y] = blend(P["night0"], P["plum"], 0.22 + 0.34 * f)
+for _ in range(44):
+    x = srnd.randint(WX0 + 2, WX1 - 3)
+    y = srnd.randint(WY0 + 2, WY1 - 9)
+    for k in range(srnd.randint(3, 7)):
+        if y + k < WY1 - 1:
+            sg[x, y + k] = blend(P["teal1"], P["night0"], 0.35)
+for _ in range(10):
+    sg[srnd.randint(WX0 + 3, WX1 - 4), srnd.randint(WY0 + 3, WY1 - 4)] = P["aqua"]
+for x in range(WX0 - 3, WX1 + 3):
+    for y in (WY0 - 3, WY0 - 2, WY0 - 1, WY1, WY1 + 1, WY1 + 2):
+        sg[x, y] = P["wood0"]
+for y in range(WY0 - 3, WY1 + 3):
+    for x in (WX0 - 3, WX0 - 2, WX0 - 1, WX1, WX1 + 1, WX1 + 2):
+        sg[x, y] = P["wood0"]
+for y in range(WY0, WY1):
+    sg[(WX0 + WX1) // 2, y] = P["wood0"]
+
+# tezgah kenari
+for y in range(WALL_BOT, WALL_BOT + 4):
+    for x in range(BW):
+        sg[x, y] = P["wood0"]
+for x in range(BW):
+    sg[x, WALL_BOT + 4] = P["wood2"]
+
+# tezgah yuzeyi
+for y in range(WALL_BOT + 5, COUNTER_BOT):
+    row = y - WALL_BOT - 5
+    f = 0.18 if (row // 19) % 2 == 0 else 0.26
+    base = blend(P["wood1"], P["night0"], f)
+    for x in range(BW):
+        sg[x, y] = base
+    if row % 19 == 18:
+        for x in range(BW):
+            sg[x, y] = blend(P["wood0"], P["night0"], 0.32)
+for _ in range(240):
+    x = srnd.randint(0, BW - 1)
+    y = srnd.randint(WALL_BOT + 7, COUNTER_BOT - 2)
+    sg[x, y] = blend(shop.getpixel((x, y)), P["night0"], 0.28)
+
+# alt dolaplar — canta panelinin arkasinda sade kalsin
+for y in range(COUNTER_BOT, BH):
+    for x in range(BW):
+        sg[x, y] = blend(P["wood0"], P["night0"], 0.52)
+for x in range(BW):
+    sg[x, COUNTER_BOT] = P["wood2"]
+    sg[x, COUNTER_BOT + 1] = P["wood0"]
+
+# sicak lamba isigi
+for y in range(COUNTER_BOT):
+    for x in range(BW):
+        d = ((x - 180) / 240.0) ** 2 + ((y - 30) / 430.0) ** 2
+        warm = max(0.0, 0.32 * (1.0 - d))
+        if warm > 0.01:
+            sg[x, y] = blend(shop.getpixel((x, y)), P["gold"], warm)
+
+shop.save(os.path.join(SPR_DIR, "shop_bg.png"))
+
 print("art ok -> %d balik + arka plan + samandira" % len(FISH))
