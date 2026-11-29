@@ -22,10 +22,15 @@ var _bubble := 0.0
 var _announced := false
 
 var _label: Label
+var _sizzle: AudioStreamPlayer
 
 
 func _ready() -> void:
 	set_process(false)
+	_sizzle = AudioStreamPlayer.new()
+	_sizzle.bus = "SFX"
+	_sizzle.volume_db = -16.0
+	add_child(_sizzle)
 	_label = Label.new()
 	_label.add_theme_font_size_override("font_size", 10)
 	_label.add_theme_color_override("font_color", Palette.CREAM)
@@ -35,10 +40,17 @@ func _ready() -> void:
 	_refresh_label()
 
 
+func _exit_tree() -> void:
+	if _sizzle != null:
+		_sizzle.stop()
+		_sizzle.stream = null
+
+
 func reset() -> void:
 	stage = Stage.EMPTY
 	elapsed = 0.0
 	_announced = false
+	_sizzle.stop()
 	set_process(false)
 	_refresh_label()
 	queue_redraw()
@@ -50,6 +62,12 @@ func drop_in() -> void:
 	stage = Stage.FRYING
 	elapsed = 0.0
 	_announced = false
+	Audio.play_varied("fry_drop", -3.0)
+	var loop := Audio.stream("fry_loop")
+	if loop != null:
+		_sizzle.stream = loop
+		_sizzle.pitch_scale = 1.0
+		_sizzle.play()
 	set_process(true)
 	_refresh_label()
 
@@ -82,10 +100,13 @@ func _process(delta: float) -> void:
 		if not _announced:
 			_announced = true
 			became_ready.emit()
-			Input.vibrate_handheld(40)
+			Audio.play("ready_bell", -2.0)
+			Audio.haptic(40)
 		_refresh_label()
 	elif stage == Stage.READY and elapsed >= cook_time + grace:
 		stage = Stage.DARKENING
+		# yag kizismaya basladi: cizirti biraz tizlesir
+		_sizzle.pitch_scale = 1.12
 		_refresh_label()
 
 	queue_redraw()

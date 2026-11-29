@@ -42,6 +42,7 @@ var _active := false
 var _overlap_time := 0.0
 var _total_time := 0.0
 var _hit_flash := 0.0
+var _was_on_fish := false
 
 ## Gelistirici: acikken cubugu balik pesinde otomatik surer.
 ## His ayari yaparken "mukemmel oyuncu" referansi verir.
@@ -69,6 +70,7 @@ func start(f: FishData, player_bar_size: float) -> void:
 	_total_time = 0.0
 	_hit_flash = 0.0
 	_holding = false
+	_was_on_fish = false
 	_active = true
 	visible = true
 	set_process(true)
@@ -97,6 +99,10 @@ func _process(delta: float) -> void:
 
 	var half := bar_size * 0.5
 	var caught := absf(_fish_pos - _bar) <= half
+	if caught != _was_on_fish:
+		# cubuk baligi yakaladi / kacirdi — cok kisik, sik duyulur
+		Audio.play("reel_in" if caught else "reel_out", -7.0, 1.0, 110)
+		_was_on_fish = caught
 	if caught:
 		_overlap_time += delta
 		_progress += FILL_RATE * delta

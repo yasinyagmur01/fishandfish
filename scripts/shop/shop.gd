@@ -57,6 +57,7 @@ func _ready() -> void:
 	_build_result_panel()
 
 	Game.money_changed.connect(func(_v): _refresh_header())
+	Audio.ambience("amb_shop")
 	_new_order()
 	_refresh_satchel()
 	_refresh_header()
@@ -277,6 +278,7 @@ func _select_fish(index: int) -> void:
 	if _selected_fish == null:
 		return
 	state = State.PREP
+	Audio.play("ui_tap")
 	_idle_hint.visible = false
 	_raw_btn.visible = true
 	_msg.text = "Chips take %d seconds. Drop them when you like." % int(_chips.cook_time)
@@ -372,6 +374,8 @@ func _serve() -> void:
 	var dish_value := int(round(raw_value * DISH_MULTIPLIER))
 	var payout := int(round(dish_value * (QUALITY_FLOOR + (1.0 - QUALITY_FLOOR) * quality)))
 
+	Audio.play("coin")
+	Audio.haptic(50)
 	Game.remove_from_satchel(_selected)
 	Game.dishes_served += 1
 	Game.add_money(payout)
@@ -419,6 +423,7 @@ func _sell_raw() -> void:
 	if _selected.is_empty():
 		return
 	var raw := int(_selected["value"])
+	Audio.play("coin", -8.0)
 	Game.remove_from_satchel(_selected)
 	Game.add_money(raw)
 	Game.save_game()

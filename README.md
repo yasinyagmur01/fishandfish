@@ -96,7 +96,9 @@ Kalite ağırlıkları: bıçak %35, patates %35, kızartma %30.
 | `scripts/shop/shop.gd` | Dükkân akışı ve ödeme hesabı |
 | `scripts/ui/journal.gd` | Dedenin defteri (fishdeck) |
 | `data/fish/*.tres` | Balıklar — kod değiştirmeden eklenir |
+| `scripts/audio.gd` | Ses ve titreşim merkezi. Autoload: `Audio` |
 | `tools/gen_art.py` | **Geçici** pixel art üreteci |
+| `tools/gen_audio.py` | **Geçici** ses üreteci |
 | `tools/gen_fish.py` | `data/fish/*.tres` üreteci |
 | `tools/balance_test.gd` | Denge testi |
 
@@ -188,6 +190,59 @@ Bu kural bozulursa oyuncu bir daha oltayı eline almaz.
 
 ---
 
+## Ses ve titreşim
+
+`Audio` autoload her yerden erişilir:
+
+```gdscript
+Audio.play("plop")                     # tek sefer
+Audio.play_varied("knife", -5.0, 0.14, 170)  # perde oynar + cooldown
+Audio.ambience("amb_lake")             # çapraz geçişli ortam sesi
+Audio.haptic(40)                       # telefonda titreşim
+```
+
+`cooldown` aynı sesin üst üste binmesini engeller — makara ve bıçak gibi
+sık tetiklenen seslerde şart.
+
+İki ses yolu var: **SFX** ve **Ambience** (-5 dB). İleride ayarlar menüsü
+bu iki yola bağlanır.
+
+### Titreşim nerede
+
+| an | süre |
+|---|---|
+| balık ısırdı | 60 ms |
+| balık düştü | 40 ms |
+| deftere yeni sayfa | 90 ms |
+| bıçak çekişi tamamlandı | 25 ms |
+| patatesler hazır | 40 ms |
+| servis / para | 50 ms |
+
+Titreşim sadece gerçek telefonda çalışır, masaüstünde sessizce yok sayılır.
+
+### Sesleri yeniden üretmek
+
+```powershell
+python tools/gen_audio.py
+```
+
+**Bütün sesler sentezlenmiş ve geçici.** Gerçek ses gelince
+`tools/gen_audio.py` silinir, `assets/audio/` elle hazırlanmış dosyalarla
+değişir. Dosya adları aynı kaldığı sürece kod tarafında hiçbir şey değişmez.
+
+Tasarım kuralları (cosy için): sert dalga yok, her sesin başı sonu
+yumuşatılır, sık duyulan sesler kısık, her şey alçak geçirgen süzgeçten
+geçer.
+
+### Bilinen zararsız uyarı
+
+Çıkışta `2 ObjectDB instances were leaked` uyarısı görürsün. Döngülü
+WAV akışlarının bilinen davranışı; oyun sırasında etkisi yok, sadece
+hata ayıklama derlemesinde konsola yazar. Döngüyü koddan kaldırmak
+ortam sesinde duyulur bir kesinti yaratacağı için bilerek böyle bırakıldı.
+
+---
+
 ## Sanat
 
 **Buradaki her görsel geçici ve kodla üretildi.** `python tools/gen_art.py`
@@ -211,8 +266,7 @@ Palet `scripts/palette.gd` içinde tek yerde.
 
 1. **Gerçek telefonda his ayarı.** Makara ve temizleme sabitlerini parmakla
    oynayarak ayarlamak. Bundan önce başka şey yapılmamalı.
-2. **Ses ve titreşim.** Isırma anı, bıçak çekişi, cızırtı. En büyük eksik.
-3. **Misina gerginliği** — basılı tutmanın bir maliyeti olsun; aynı parmağa
+2. **Misina gerginliği** — basılı tutmanın bir maliyeti olsun; aynı parmağa
    ikinci karar ekler, mekaniğin ömrünü uzatır.
 4. Pixel font + UI teması (butonlar şu an Godot varsayılanı)
 5. Saat/hava döngüsü (şu an elle değişiyor)

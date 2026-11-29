@@ -203,6 +203,8 @@ func _gui_input(event: InputEvent) -> void:
 		_dev_sum += minf(float(hit["dist"]), MAX_DEV * 1.5)
 		_dev_count += 1
 		if float(hit["t"]) > _t:
+			if float(hit["t"]) - _t > 0.004:
+				Audio.play_varied("knife", -5.0, 0.14, 170)
 			_t = float(hit["t"])
 		if _t >= DONE_T:
 			_complete_stroke()
@@ -214,6 +216,8 @@ func _complete_stroke() -> void:
 	_stroke_scores.append(clampf(1.0 - avg_dev / MAX_DEV, 0.0, 1.0))
 	_dragging = false
 	_flash = 1.0
+	Audio.play("knife_done", -2.0)
+	Audio.haptic(25)
 
 	_stroke_index += 1
 	if _stroke_index < _strokes.size():

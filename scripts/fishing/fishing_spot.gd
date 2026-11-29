@@ -54,6 +54,7 @@ func _ready() -> void:
 	Game.bait_changed.connect(func(_v): _refresh_hud())
 	Game.dex_updated.connect(func(_a, _b): _refresh_hud())
 	_refresh_hud()
+	Audio.ambience("amb_lake")
 	_enter_idle("Grandad's lake. Hold, then let go.")
 
 	# gelistirici kisayolu:  godot . ++ --demo
@@ -209,6 +210,7 @@ func _begin_charge() -> void:
 		_hint.text = "grab some below"
 		return
 	state = State.CHARGING
+	Audio.play("ui_tap")
 	_msg.text = ""
 	_hint.text = "release"
 	_power.begin()
@@ -220,6 +222,7 @@ func _release_cast() -> void:
 		_enter_idle("Out of bait.")
 		return
 	state = State.FLYING
+	Audio.play_varied("cast_whoosh", -3.0)
 	var target := Vector2(
 		lerpf(236.0, 56.0, _cast_power),
 		lerpf(498.0, 326.0, _cast_power))
@@ -235,6 +238,7 @@ func _on_cast_landed() -> void:
 	if state != State.FLYING:
 		return
 	state = State.WAITING
+	Audio.play_varied("plop")
 	_hooked = Game.roll_fish(_cast_power)
 	_timer = randf_range(WAIT_MIN, WAIT_MAX)
 
@@ -246,11 +250,13 @@ func _enter_bite() -> void:
 	_bite_mark.visible = true
 	_msg.text = ""
 	_hint.text = "TAP!"
-	Input.vibrate_handheld(60)
+	Audio.play("bite")
+	Audio.haptic(60)
 
 
 func _enter_reeling() -> void:
 	state = State.REELING
+	Audio.play("ui_tap")
 	_bite_mark.visible = false
 	_msg.text = ""
 	_hint.text = "hold to reel up"
@@ -260,9 +266,16 @@ func _enter_reeling() -> void:
 func _on_reel_finished(success: bool, performance: float) -> void:
 	if success:
 		var record := Game.register_catch(_hooked, performance)
+		if bool(record.get("is_new", false)):
+			Audio.play("dex_new")
+			Audio.haptic(90)
+		else:
+			Audio.play("catch_success")
+			Audio.haptic(40)
 		state = State.RESULT
 		_card.show_catch(record, _hooked)
 	else:
+		Audio.play("catch_fail")
 		_enter_idle("It got away.")
 
 
@@ -283,6 +296,7 @@ func _process(delta: float) -> void:
 			_timer -= delta
 			_bite_mark.visible = fmod(_timer, 0.2) > 0.08
 			if _timer <= 0.0:
+				Audio.play("catch_fail", -5.0)
 				_enter_idle("Missed it. Lost the bait.")
 
 
