@@ -47,6 +47,7 @@ func _ready() -> void:
 func open() -> void:
 	_rebuild()
 	visible = true
+	Audio.attach_click_sounds(self)
 
 
 func close() -> void:

@@ -62,6 +62,7 @@ func _ready() -> void:
 	Game.dex_updated.connect(func(_a, _b): _refresh_hud())
 	_refresh_hud()
 	Audio.ambience("amb_lake")
+	Audio.attach_click_sounds(self)
 	_enter_idle("Grandad's lake. Hold, then let go.")
 
 	# gelistirici kisayolu:  godot . ++ --demo
@@ -334,10 +335,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	var down := false
 	var up := false
 
-	if event is InputEventScreenTouch:
-		down = event.pressed
-		up = not event.pressed
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	# Yalnizca fare olayi dinleniyor. Godot dokunusu fareye cevirdigi icin
+	# (emulate_mouse_from_touch) telefonda da calisir. Ikisini birden
+	# dinlersek her dokunus iki kez tetiklenir ve isirma aninda makara
+	# bastan baslar.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		down = event.pressed
 		up = not event.pressed
 	elif event is InputEventKey and event.keycode == KEY_SPACE and not event.echo:

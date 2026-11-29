@@ -35,6 +35,18 @@ Cihaz logu (hata ayıklamanın asıl yeri):
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" logcat -s godot:V
 ```
 
+### Telefonda girdi testi
+
+Otomatik pilot girdi yolunu hiç çalıştırmaz. Gerçek dokunuşu test etmek için:
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-toolsdb.exe" shell input swipe 540 1100 540 1100 900
+```
+
+900 ms basılı tutar — yani bir atış. Durum geçişlerini `logcat` ile izle.
+Telefonun bildirim paneli açıksa dokunuşlar oyuna ulaşmaz; önce
+`adb shell cmd statusbar collapse`.
+
 ### Android kurulumunda öğrenilenler
 
 - **ETC2/ASTC** açık olmak zorunda (`rendering/textures/vram_compression/import_etc2_astc`).
@@ -238,7 +250,20 @@ hiç girmiyor. Telefonda hiç ses yüklenmedi, masaüstünde 17/17 yüklüyordu.
 listeye de ekle.** (`data/fish/*.tres` düz kaynak olduğu için etkilenmiyor,
 o yüzden balıklar sorunsuz yüklenmişti.)
 
-**2. Mutlak koordinatlar uzun ekranda kayar.** Tasarım 360x640 (9:16), test
+**2. Kök Control bütün dokunuşları yutar.** Godot'ta `Control`'ün varsayılan
+`mouse_filter` değeri `STOP`. Sahnenin kök düğümü Control olduğu için her
+dokunuşu kendisi yiyor ve `_unhandled_input` hiç çağrılmıyordu — oltayı
+atmak bile mümkün değildi. Kök düğüme `mouse_filter = 2` (IGNORE) gerekiyor.
+Aynı şey ekranın her yerine dokunarak kapatılması gereken yakalama kartı
+için de geçerli.
+
+**3. Dokunuş hem `InputEventScreenTouch` hem `InputEventMouseButton`
+üretir** (`emulate_mouse_from_touch` varsayılan açık). İkisini birden
+dinlersen her dokunuş iki kez işlenir; ısırma anında makara iki kez
+başlatılıp ilerleme sıfırlanıyordu. Sadece fare olayını dinle, telefonda da
+çalışır.
+
+**4. Mutlak koordinatlar uzun ekranda kayar.** Tasarım 360x640 (9:16), test
 telefonu 1080x2400 (9:20). `aspect=expand` olduğu için görüntü alanı
 360x800'e çıkıyor ve `y=592`'ye koyduğun buton ekranın ortasında asılı
 kalıyor. Çözüm: alt satır butonları `anchor_top/bottom = 1.0` ile alta

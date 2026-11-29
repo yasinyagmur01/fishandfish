@@ -22,7 +22,8 @@ var _tap_label: Label
 func _ready() -> void:
 	visible = false
 	set_process(false)
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	# Dokunus alttaki _unhandled_input'a gitsin: ekranin her yeri kapatir.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_badge_label = _make_label(14, Palette.GOLD)
 	_name_label = _make_label(18, Palette.WHITE)

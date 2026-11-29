@@ -166,6 +166,19 @@ func _exit_tree() -> void:
 	_sounds.clear()
 
 
+## Sahnedeki tum butonlara tiklama sesi bagla. Tek tek baglamak yerine
+## bir kere cagrilir; yeni buton eklendiginde tekrar cagir.
+func attach_click_sounds(root: Node) -> void:
+	for node in root.find_children("*", "Button", true, false):
+		var b := node as Button
+		if not b.pressed.is_connected(_on_button_pressed):
+			b.pressed.connect(_on_button_pressed)
+
+
+func _on_button_pressed() -> void:
+	play("ui_tap")
+
+
 ## Bir sesin akisini verir — kendi dongu oynaticisini kuran dugumler icin
 ## (ornegin fritozun surekli cizirtisi).
 func stream(sound: String) -> AudioStream:

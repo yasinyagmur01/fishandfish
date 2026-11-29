@@ -67,6 +67,7 @@ func _ready() -> void:
 	_layout()
 	resized.connect(_layout)
 	Audio.ambience("amb_shop")
+	Audio.attach_click_sounds(self)
 	_new_order()
 	_refresh_satchel()
 	_refresh_header()
@@ -301,6 +302,7 @@ func _refresh_satchel() -> void:
 		b.add_theme_font_size_override("font_size", 10)
 		b.pressed.connect(_select_fish.bind(i))
 		_satchel_box.add_child(b)
+	Audio.attach_click_sounds(_satchel_box)
 
 
 func _select_fish(index: int) -> void:
