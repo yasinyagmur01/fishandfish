@@ -40,7 +40,7 @@ Cihaz logu (hata ayıklamanın asıl yeri):
 Otomatik pilot girdi yolunu hiç çalıştırmaz. Gerçek dokunuşu test etmek için:
 
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-toolsdb.exe" shell input swipe 540 1100 540 1100 900
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell input swipe 540 1100 540 1100 900
 ```
 
 900 ms basılı tutar — yani bir atış. Durum geçişlerini `logcat` ile izle.
