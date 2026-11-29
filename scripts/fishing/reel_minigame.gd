@@ -1,0 +1,228 @@
+class_name ReelMinigame
+extends Control
+## Stardew tarzi makara minigame'i, tek parmak icin.
+##
+## Kural: ekrana basili tut -> cubuk yukari, birak -> asagi duser.
+## Balik cubugun icindeyken ilerleme dolar, disindayken bosalir.
+##
+## Konum birimi: 0.0 = dibi, 1.0 = tepesi (normalize).
+## Hissi ayarlamak icin asagidaki sabitleri oynat; baska yere dokunma.
+
+signal finished(success: bool, performance: float)
+
+## --- his ayarlari ---
+const LIFT := 3.6            ## basili tutarken yukari ivme
+const GRAVITY := 2.10        ## birakinca asagi ivme
+const MAX_SPEED := 1.70
+const EDGE_BOUNCE := 0.22    ## kenara carpinca ne kadar geri seker
+const FILL_RATE := 0.36      ## saniyede dolum (cubuk baligin uzerindeyken)
+const DRAIN_BASE := 0.15
+const DRAIN_PER_DIFFICULTY := 0.0017
+## Uzayan mucadelede gerilim artar — berabere kalmayi onler.
+const DRAIN_RAMP := 0.06
+const START_PROGRESS := 0.35
+const FISH_SPEED_MIN := 0.45
+const FISH_SPEED_MAX := 1.00
+
+const PROG_W := 9.0
+const GAP := 5.0
+
+var fish: FishData
+var bar_size := 0.22
+
+var _bar := 0.3
+var _bar_vel := 0.0
+var _fish_pos := 0.5
+var _fish_target := 0.5
+var _retarget_in := 0.0
+var _fish_speed := 0.6
+var _progress := START_PROGRESS
+var _holding := false
+var _active := false
+var _overlap_time := 0.0
+var _total_time := 0.0
+var _hit_flash := 0.0
+
+## Gelistirici: acikken cubugu balik pesinde otomatik surer.
+## His ayari yaparken "mukemmel oyuncu" referansi verir.
+var autopilot := false
+
+
+func _ready() -> void:
+	set_process(false)
+	visible = false
+
+
+func start(f: FishData, player_bar_size: float) -> void:
+	fish = f
+	bar_size = player_bar_size
+	_bar = 0.3
+	_bar_vel = 0.0
+	_fish_pos = 0.5
+	_fish_target = 0.5
+	_retarget_in = 0.0
+	_fish_speed = lerpf(FISH_SPEED_MIN, FISH_SPEED_MAX, f.difficulty / 100.0)
+	if f.behaviour == FishData.Behaviour.DARTER:
+		_fish_speed *= 1.25
+	_progress = START_PROGRESS
+	_overlap_time = 0.0
+	_total_time = 0.0
+	_hit_flash = 0.0
+	_holding = false
+	_active = true
+	visible = true
+	set_process(true)
+	queue_redraw()
+
+
+func stop() -> void:
+	_active = false
+	visible = false
+	set_process(false)
+
+
+func set_holding(value: bool) -> void:
+	_holding = value
+
+
+func _process(delta: float) -> void:
+	if not _active:
+		return
+	_total_time += delta
+	if autopilot:
+		# ongorulu surucu: mevcut hizi hesaba katar, yoksa surekli asar.
+		_holding = (_fish_pos - _bar) > _bar_vel * 0.38
+	_step_bar(delta)
+	_step_fish(delta)
+
+	var half := bar_size * 0.5
+	var caught := absf(_fish_pos - _bar) <= half
+	if caught:
+		_overlap_time += delta
+		_progress += FILL_RATE * delta
+		_hit_flash = minf(1.0, _hit_flash + delta * 5.0)
+	else:
+		var drain := DRAIN_BASE + DRAIN_PER_DIFFICULTY * fish.difficulty
+		drain *= 1.0 + _total_time * DRAIN_RAMP
+		_progress -= drain * delta
+		_hit_flash = maxf(0.0, _hit_flash - delta * 4.0)
+
+	_progress = clampf(_progress, 0.0, 1.0)
+	queue_redraw()
+
+	if _progress >= 1.0:
+		_end(true)
+	elif _progress <= 0.0:
+		_end(false)
+
+
+func _end(success: bool) -> void:
+	var performance := 0.0
+	if _total_time > 0.01:
+		performance = clampf(_overlap_time / _total_time, 0.0, 1.0)
+	stop()
+	finished.emit(success, performance)
+
+
+func _step_bar(delta: float) -> void:
+	_bar_vel += (LIFT if _holding else -GRAVITY) * delta
+	_bar_vel = clampf(_bar_vel, -MAX_SPEED, MAX_SPEED)
+	_bar += _bar_vel * delta
+
+	var half := bar_size * 0.5
+	if _bar < half:
+		_bar = half
+		_bar_vel = maxf(0.0, -_bar_vel * EDGE_BOUNCE)
+	elif _bar > 1.0 - half:
+		_bar = 1.0 - half
+		_bar_vel = minf(0.0, -_bar_vel * EDGE_BOUNCE)
+
+
+func _step_fish(delta: float) -> void:
+	_retarget_in -= delta
+	if _retarget_in <= 0.0:
+		_pick_target()
+	_fish_pos = move_toward(_fish_pos, _fish_target, _fish_speed * delta)
+
+
+## Zorluk hizi, siçrama mesafesini ve karar sikligini belirler.
+## Davranis SADECE karakteri degistirir — zorlugu degil.
+## (Yoksa "kolay ama darter" bir balik "zor ama sinker"dan zor olur.)
+func _pick_target() -> void:
+	var d := fish.difficulty / 100.0
+	var jump := lerpf(0.26, 0.92, d)
+	var interval := lerpf(1.40, 0.38, d)
+	var bias_to := -1.0
+	var bias_amount := 0.0
+
+	match fish.behaviour:
+		FishData.Behaviour.SMOOTH:
+			jump *= 0.60
+			interval *= 1.35
+		FishData.Behaviour.MIXED:
+			pass
+		FishData.Behaviour.SINKER:
+			bias_to = 0.20
+			bias_amount = 0.38
+			interval *= 0.95
+		FishData.Behaviour.FLOATER:
+			bias_to = 0.80
+			bias_amount = 0.38
+			interval *= 0.95
+		FishData.Behaviour.DARTER:
+			jump *= 1.15
+			interval *= 0.80
+
+	var target := _fish_pos + randf_range(-jump, jump)
+	if bias_to >= 0.0:
+		target = lerpf(target, bias_to, bias_amount)
+	_fish_target = clampf(target, 0.06, 0.94)
+	_retarget_in = interval * randf_range(0.75, 1.25)
+
+
+## ---------------------------------------------------------------- cizim
+
+func _draw() -> void:
+	if fish == null:
+		return
+	var track_w := size.x - PROG_W - GAP
+	var track := Rect2(0, 0, track_w, size.y)
+
+	# oluk
+	draw_rect(track.grow(2), Palette.NIGHT0)
+	draw_rect(track, Palette.DEEP)
+
+	# su dokusu — yatay cizgiler
+	var line_col := Palette.TEAL0
+	var y := 3.0
+	while y < size.y:
+		draw_rect(Rect2(track.position.x + 2, y, track.size.x - 4, 1), line_col)
+		y += 7.0
+
+	# cubuk
+	var bar_h := bar_size * track.size.y
+	var bar_y := (1.0 - _bar) * track.size.y - bar_h * 0.5
+	var bar_rect := Rect2(track.position.x + 1, bar_y, track.size.x - 2, bar_h)
+	var bar_col: Color = Palette.GOLD if _hit_flash > 0.3 else Palette.TEAL1
+	draw_rect(bar_rect, Color(bar_col, 0.42))
+	draw_rect(Rect2(bar_rect.position, Vector2(bar_rect.size.x, 2)), bar_col)
+	draw_rect(Rect2(bar_rect.position + Vector2(0, bar_rect.size.y - 2),
+			Vector2(bar_rect.size.x, 2)), bar_col)
+
+	# balik
+	var fish_y := (1.0 - _fish_pos) * track.size.y
+	if fish.sprite != null:
+		var tex_size := fish.sprite.get_size()
+		draw_texture(fish.sprite, Vector2(
+				track.position.x + (track.size.x - tex_size.x) * 0.5,
+				fish_y - tex_size.y * 0.5))
+	else:
+		draw_rect(Rect2(track.position.x + 8, fish_y - 5, 16, 10), Palette.CREAM)
+
+	# ilerleme sutunu
+	var prog_x := size.x - PROG_W
+	draw_rect(Rect2(prog_x - 2, -2, PROG_W + 4, size.y + 4), Palette.NIGHT0)
+	draw_rect(Rect2(prog_x, 0, PROG_W, size.y), Palette.NIGHT1)
+	var fill_h := _progress * size.y
+	var fill_col: Color = Palette.BAD.lerp(Palette.GOOD, _progress)
+	draw_rect(Rect2(prog_x, size.y - fill_h, PROG_W, fill_h), fill_col)

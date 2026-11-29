@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="FishData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/fish_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fish/kizilkanat.png" id="2_sprite"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"kizilkanat"
+display_name = "Kizilkanat"
+grandpa_note = "Ilk tuttugun balik bu olacak, benimki de oyleydi. Kucumseme; bir cocugu balikci yapan balik en buyugu degil, ilkidir."
+sprite = ExtResource("2_sprite")
+difficulty = 8
+behaviour = 3
+min_length_cm = 10.0
+max_length_cm = 26.0
+base_value = 12
+regions = Array[StringName]([&"dede_golu"])
+time_bands = Array[int]([0, 1, 2, 3])
+rarity_weight = 3.0
+min_cast_power = 0.0

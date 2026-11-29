@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="FishData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/fish_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fish/alabalik.png" id="2_sprite"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"alabalik"
+display_name = "Alabalik"
+grandpa_note = "Suyun en hizlisi. Safakta ve aksamustu cikar. Yakalayinca bagirma, gol duyar."
+sprite = ExtResource("2_sprite")
+difficulty = 48
+behaviour = 4
+min_length_cm = 20.0
+max_length_cm = 52.0
+base_value = 45
+regions = Array[StringName]([&"dede_golu"])
+time_bands = Array[int]([0, 2])
+rarity_weight = 1.4
+min_cast_power = 0.3

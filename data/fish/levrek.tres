@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="FishData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/fish_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fish/levrek.png" id="2_sprite"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"levrek"
+display_name = "Tatlisu Levregi"
+grandpa_note = "Dikenlerine dikkat et. Elimdeki su izi goruyor musun? Elli yil once bir levrek, bir de benim inadim."
+sprite = ExtResource("2_sprite")
+difficulty = 35
+behaviour = 1
+min_length_cm = 15.0
+max_length_cm = 42.0
+base_value = 28
+regions = Array[StringName]([&"dede_golu"])
+time_bands = Array[int]([0, 1, 2])
+rarity_weight = 1.8
+min_cast_power = 0.15

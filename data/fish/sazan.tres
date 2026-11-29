@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="FishData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/fish_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fish/sazan.png" id="2_sprite"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"sazan"
+display_name = "Sazan"
+grandpa_note = "Sabirli baliktir sazan. Acele edenin oltasina gelmez. Baban da hic tutamadi, hep acelesi vardi."
+sprite = ExtResource("2_sprite")
+difficulty = 22
+behaviour = 0
+min_length_cm = 24.0
+max_length_cm = 68.0
+base_value = 30
+regions = Array[StringName]([&"dede_golu"])
+time_bands = Array[int]([0, 1, 2, 3])
+rarity_weight = 2.2
+min_cast_power = 0.0

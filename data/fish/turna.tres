@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="FishData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/fish_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fish/turna.png" id="2_sprite"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"turna"
+display_name = "Turna"
+grandpa_note = "Golun kurdu. Kucuk baliklari o yer, oltani da koparir. Saglam misina al, sonra konusuruz."
+sprite = ExtResource("2_sprite")
+difficulty = 78
+behaviour = 4
+min_length_cm = 35.0
+max_length_cm = 102.0
+base_value = 85
+regions = Array[StringName]([&"dede_golu"])
+time_bands = Array[int]([1, 2])
+rarity_weight = 0.7
+min_cast_power = 0.5
