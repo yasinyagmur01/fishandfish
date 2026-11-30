@@ -11,17 +11,22 @@ extends SceneTree
 ## Beklenen egri: zorluk arttikca yakalama orani duzgun dusmeli.
 ## Bir balik komsusundan ters duruyorsa, davranis zorlugu eziyordur.
 
-const TRIALS := 30
+const TRIALS := 40
 const DT := 1.0 / 60.0
-const MAX_STEPS := 2400  ## 40 saniye
+const MAX_STEPS := 4200  ## 70 saniye — dovusler MIN_FIGHT ile uzadi
 const ROD_SIZES := {"baslangic": 0.30, "gelismis": 0.38}
 ## Numune boyutlari: siradan av, orta, rekor.
 const PRIZES := {"kucuk": 0.15, "orta": 0.50, "iri": 0.85}
 
 const BEHAVIOUR_NAMES := ["duzgun", "karisik", "dipci", "yuzeyci", "firlayan"]
 
+## ReelMinigame'i class_name ile yazarsak bu script Audio autoload'u
+## hazir olmadan derlenmeye calisir ve patlar. Calisma aninda yukluyoruz.
+var _reel_script: GDScript
+
 
 func _initialize() -> void:
+	_reel_script = load("res://scripts/fishing/reel_minigame.gd")
 	var fish := _load_fish()
 	if fish.is_empty():
 		push_error("data/fish bos")
@@ -70,7 +75,7 @@ func _load_fish() -> Array:
 
 
 func _simulate(f: FishData, bar: float, prize: float) -> Dictionary:
-	var reel := ReelMinigame.new()
+	var reel = _reel_script.new()
 	reel.autopilot = true
 	var state := {"success": false, "perf": 0.0, "time": 0.0, "fired": false}
 	reel.finished.connect(func(ok: bool, perf: float, _perfect: bool):

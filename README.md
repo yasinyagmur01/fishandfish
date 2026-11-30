@@ -73,16 +73,58 @@ Masaüstünde fare ve boşluk tuşu dokunma yerine geçer.
 
 ---
 
+## Gün döngüsü
+
+Oyunun bir **şekli** var. Dave the Diver mantığı: gündüz malzemeyi
+topla, akşam dükkânı aç, gece kapat.
+
+```
+  SABAH ──────────▶ ÖĞLEN ──────────▶ AKŞAM ──────────▶ GECE ──────┐
+  göl, 5 balık      (aynı vardiya,    dükkân,           göl,       │
+  ılık ışık          mavi ışık)       4 müşteri         lamba ışığı│
+                                                        2 balık    │
+                                           gün özeti ◀─────────────┘
+                                                │
+                                                ▼
+                                         ertesi sabah
+```
+
+| sabit | değer | nerede |
+|---|---|---|
+| `MORNING_FISH` | 5 | `game_state.gd` — sabah vardiyasında kaç balık oltaya gelir |
+| `NIGHT_FISH` | 2 | gece kıyı atışı |
+| `SERVICE_CUSTOMERS` | 4 | bir akşam servisinde kaç müşteri |
+| `BAIT_PER_DAY` | 12 | her sabah yem yeniden dolar |
+
+**Az balık, az müşteri.** Amaç çok iş çıkarmak değil; eline geçen üç dört
+balığı hakkıyla pişirmek. Bu yüzden:
+
+- **Her ısırma sayılı.** Balık kaçsa bile vardiyadan düşer — her dövüş ciddi.
+- Saat artık **elle değişmiyor**. Vardiya ilerledikçe kayıyor; sabahın ilk
+  üç balığı `MORNING`, kalanı `DAY` bandında. Gece bandı sadece gecede.
+- Gece bandındaki iki balık (Eel, Moonlit Carp) **yalnız gece atışında**
+  yakalanabilir. Gün yapısı bu yüzden üç parçalı, iki değil.
+- Arka planın rengi saati söyler (`LIGHT` tablosu, `fishing_spot.gd`).
+  En ucuz ve en güçlü anlatım bu; ayrı arka plan resmi gerekmiyor.
+- Gece yakalanan balık **yarının servisine** kalır. Tedarik zinciri böyle
+  kapanıyor.
+
+**Çıkışlar tek yönlü, bilerek:** dükkânı açtın mı sabaha dönemezsin;
+dükkândan tek çıkış "Call it a night" ve o da geceye götürür. Günün bir
+şekli olması, geri alınabilir olmasından daha önemli.
+
+---
+
 ## Tam döngü
 
 ```
-       GÖL                           DÜKKÂN
+       GÖL (sabah/gece)              MUTFAK (akşam)
   ┌──────────────┐             ┌──────────────────┐
-  │ basılı tut   │             │ balığı seç       │
-  │ bırak → at   │             │ patatesleri at   │
-  │ bekle        │  çanta      │ temizle (kaydır) │   para
-  │ "!" → dokun  │ ─────────▶  │ balığı kızart    │ ───────▶ olta/dükkân
-  │ makarayı çevir│            │ servis et        │
+  │ basılı tut   │             │ siparişi oku     │
+  │ bırak → at   │             │ bıçakla ayır     │
+  │ bekle        │  çanta      │ un → hamur → yağ │   para
+  │ "!" → dokun  │ ─────────▶  │ cipsi iki kez kızart ──────▶ yükseltme
+  │ makarayı çevir│            │ tabakla, baharat │
   └──────────────┘             └──────────────────┘
          │                              ▲
          └── defter (sadece oltayla) ───┘
@@ -103,18 +145,8 @@ boyunca **kaydırma** — bıçak çekmek gibi, tek başparmakla doğal.
 
 Balık burada **para değil malzeme**. Tek para musluğu dükkân.
 
-1. Çantadan balık seç
-2. **Patatesleri at** — 22 saniye. Ne zaman atacağın sana kalmış, asıl beceri bu
-3. **Temizle** — tür başına farklı: pullu balık kazınır, derili balık yüzülür
-4. **Balığı kızart** — 9 saniye
-5. **Servis et**
-
-Patatesler hazır olunca uyarı gelir ama **hiçbir ceza yok**. Erken servis
-edebilirsin, sadece kalite düşer. Zaman baskısı sayaçtan değil, kızarmış
-patatesi bekletmek istememenden gelir.
-
-Menüye girmeyen balık **"Sell raw"** ile yan taraftaki balıkçıya gider —
-pişmişin çok altında.
+Akşam dört müşteri gelir, hepsi kendi ağzıyla konuşur. Tam tarif ve
+değerlendirme aşağıda "Mutfak" bölümünde.
 
 ---
 
@@ -122,14 +154,20 @@ pişmişin çok altında.
 
 | sabit | değer | nerede |
 |---|---|---|
-| `DISH_MULTIPLIER` | 3.2 | `shop.gd` — pişmiş yemek ham balığın kaç katı |
-| `QUALITY_FLOOR` | 0.55 | `shop.gd` — en kötü servisin aldığı oran |
+| `DISH_MULTIPLIER` | 3.2 | `kitchen.gd` — pişmiş yemek ham balığın kaç katı |
+| `QUALITY_FLOOR` | 0.55 | `kitchen.gd` — en kötü servisin aldığı oran |
+| titizlik primi | +%12 / istek | zor sipariş daha çok öder |
+| bahşiş | taban × 0.35 × mutluluk | sadece müşterinin keyfinden gelir |
 
 Yani pişirmek her zaman ham satmanın **1.76x – 3.2x** üstünde. Bu aralık
 bilerek geniş: beceri ödüllendirilir ama kötü bir servis bile ham satıştan
 iyidir, yani oyuncu asla cezalandırılmış hissetmez.
 
-Kalite ağırlıkları: bıçak %35, patates %35, kızartma %30.
+Kalite ağırlıkları: doğruluk %60, pişirme %40. **İki ve üzeri hata iade**:
+balık gider, para gelmez.
+
+Günlük hasıla sırayla: 4 tabak × ~150-300 g. Yükseltmeler 90-220 g, yani
+iyi geçen bir gün bir yükseltme eder.
 
 ---
 
@@ -138,14 +176,14 @@ Kalite ağırlıkları: bıçak %35, patates %35, kızartma %30.
 | yol | ne |
 |---|---|
 | `scripts/fish_data.gd` | Balık türü tanımı + hazırlık adımı yolları |
-| `scripts/game_state.gd` | Para, yem, çanta, deck, kayıt. Autoload: `Game` |
+| `scripts/game_state.gd` | Para, yem, çanta, deck, **gün döngüsü**, kayıt. Autoload: `Game` |
 | `scripts/palette.gd` | **Oyunun tek paleti.** Başka yerde hex yazılmaz |
 | `scripts/fishing/reel_minigame.gd` | Makara mekaniği ve his ayarları |
 | `scripts/fishing/fishing_spot.gd` | Göl durum makinesi |
-| `scripts/shop/prep_minigame.gd` | Temizleme: çizgi takip etme |
-| `scripts/shop/fryer.gd` | Fritöz ve yumuşak zaman baskısı |
-| `scripts/shop/shop.gd` | Dükkân akışı ve ödeme hesabı |
+| `scripts/shop/kitchen.gd` | Mutfağın tamamı: tut-taşı-bırak, fritöz, tabak, ödeme |
+| `scripts/shop/order.gd` | Siparişi müşterinin ağzından kurar, tabağı değerlendirir |
 | `scripts/ui/journal.gd` | Dedenin defteri (fishdeck) |
+| `scripts/ui/day_panel.gd` | Vardiya ve gün sonu kartı |
 | `data/fish/*.tres` | Balıklar — kod değiştirmeden eklenir |
 | `scripts/audio.gd` | Ses ve titreşim merkezi. Autoload: `Audio` |
 | `tools/gen_art.py` | **Geçici** pixel art üreteci |
@@ -163,20 +201,40 @@ Kalite ağırlıkları: bıçak %35, patates %35, kızartma %30.
 
 | sabit | şu an | ne yapar |
 |---|---|---|
+| `MIN_FIGHT` | 5.5 | **en kısa dövüş.** Aşağıdaki kurala bak |
 | `LIFT` | 3.6 | basılı tutarken yukarı ivme |
 | `GRAVITY` | 2.10 | bırakınca düşüş |
 | `MAX_SPEED` | 1.70 | çubuğun tavan hızı. **Balık hızından yüksek kalmalı** |
-| `FILL_RATE` | 0.36 | çubuk balığın üstündeyken dolum |
-| `DRAIN_BASE` | 0.15 | dışındayken kayıp |
-| `DRAIN_RAMP` | 0.06 | uzayan mücadelede gerilim, berabere kalmayı önler |
+| `START_PROGRESS` | 0.20 | dövüş bu doluluktan başlar |
+| `FILL_RATE` | 0.125 | çubuk balığın üstündeyken dolum |
+| `FILL_MULT_MAX` | 1.16 | en küçük numunenin dolum çarpanı |
+| `DRAIN_BASE` | 0.034 | dışındayken kayıp |
+| `DRAIN_RAMP` | 0.030 | uzayan mücadelede gerilim, berabere kalmayı önler |
+| `PERFECT_RATIO` | 0.92 | bu örtüşmenin üstü "kusursuz" sayılır, +1 yıldız |
 
-### Temizleme hissi
+**Minimum dövüş kuralı (oyuncu kararı).** Bir saniyede biten dövüş ödül
+gibi hissettirmiyordu. Artık en kötü balığı **kusursuz** oynayan biri bile
+5.5 saniye uğraşır. `FILL_RATE` bu süreden geri hesaplanır:
 
-`scripts/shop/prep_minigame.gd`: `MAX_DEV` (bu kadar sapma = sıfır puan),
-`START_TOL` (çekişe başlama toleransı), `DONE_T`.
+```
+FILL_RATE = (1 - START_PROGRESS) / (MIN_FIGHT * FILL_MULT_MAX)
+```
 
-Kesim yolları `fish_data.gd` → `strokes_for()`. Balık dikdörtgeni içinde
-0-1 normalize koordinat.
+Sabitleri oynatırsan bu satırı yeniden hesapla. Ayrıca `_process` içinde
+sert bir kilit var: `MIN_FIGHT` dolmadan ilerleme 1.0'a çıkamaz. Matematik
+zaten sağlıyor, o satır gelecekteki ayarlar için sigorta.
+
+**Dolum/boşalma oranı ~3:1 kalmalı.** Dolumu yavaşlatıp boşalmayı aynı
+bırakırsan hiçbir balık tutulamaz hale gelir.
+
+**Kusursuz artık "hiç kaçırmadın" değil.** Dövüş 6+ saniye sürdüğü için
+çubuktan hiç çıkmamak ulaşılamaz bir şart oldu; ölçü örtüşme oranı.
+
+### Kesme hissi
+
+`scripts/shop/kitchen.gd` → `CUT_LENGTH` (balığı ayırmak için parmağın kat
+etmesi gereken toplam piksel). Kesim **olay sayısına değil mesafeye**
+bağlı: hızlı ya da yavaş çekmen fark etmez.
 
 ### Balıkları değiştirmek
 
@@ -197,34 +255,54 @@ Bu ayrım bozulursa "kolay ama fırlayan" balık "zor ama dipçi"den zor olur.
 
 Her balığı 40 kez "ustalaşmış oyuncu" ile simüle eder.
 
-**Mevcut referans (bunu bozmadan ayarla):**
+**Mevcut referans (bunu bozmadan ayarla).** Autopilot "kusursuza yakın
+oyuncu" demek; o yüzden tablo artık **başarı oranını değil süreyi**
+okutuyor. Zorluk, kusursuz oyuncu için sürede görünür; insan oyuncu için
+aynı sürede kaybetmeye dönüşür.
 
-| balık | zorluk | başlangıç oltası | gelişmiş olta |
-|---|---|---|---|
-| Rudd | 8 | 100% | 100% |
-| Carp | 22 | 100% | 100% |
-| Perch | 35 | 100% | 100% |
-| Brown Trout | 48 | 83% | 100% |
-| Eel | 58 | 100% | 100% |
-| Catfish | 66 | 93% | 100% |
-| Pike | 78 | 23% | 83% |
-| Moonlit Carp | 95 | 8% | 35% |
+| balık | zorluk | küçük numune | orta | iri (rekor) |
+|---|---|---|---|---|
+| Rudd | 8 | 6.4s | 7.2s | 8.5s |
+| Carp | 22 | 6.1s | 7.0s | 8.3s |
+| Perch | 35 | 6.7s | 8.1s | 9.5s |
+| Brown Trout | 48 | 8.4s | 10.2s | 13.5s |
+| Eel | 58 | 6.9s | 8.4s | 10.2s |
+| Catfish | 66 | 7.5s | 8.8s | 10.9s |
+| Pike | 78 | 12.8s | 19.3s | 26.6s (%85) |
+| Moonlit Carp | 95 | 15.5s | 26.6s (%83) | **%3** |
 
-Pike'ın başlangıç oltasında %23 olması kasıtlı: olta yükseltmesini anlamlı
-kılıyor. Olta sayı büyütmez, **kapı açar**.
+(başlangıç oltası, çubuk 0.30. Parantezdeki oran %100'ün altındaki
+yakalama oranı.)
+
+Gelişmiş oltada (0.38) aynı rekor Moonlit Carp %3'ten **%95**'e çıkıyor ve
+süre 27s'den 22s'ye iniyor. Olta **sayı büyütmez, kapı açar** kuralının
+ölçülmüş hali bu.
+
+Hiçbir satırda 6.0 saniyenin altı yok — `MIN_FIGHT` tabanı tutuyor.
 
 ### Geliştirici kısayolları
 
 ```powershell
-# dogrudan makara ekrani, belirli balikla
-& "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --path . ++ --demo --fish=turna
-
-# dukkan dongusunu bastan sona otomatik oynat
-& "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --path . res://scenes/shop.tscn ++ --demo
+# TUM GUNU otomatik oynat: sabah 5 balik, aksam 4 musteri, gece 2 balik
+& "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --headless --path . --fixed-fps 120 ++ --demo
 ```
 
-`ReelMinigame.autopilot` ve `PrepMinigame.autopilot` "mükemmel oyuncu"
-referansıdır.
+```powershell
+# ayni sey, ama kilit anlarin ekran goruntusunu de yazar (pencere gerekir)
+& "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --path . --fixed-fps 60 --resolution 540x960 ++ --demo --shots
+```
+
+Pilot oyuncunun parmağının yapacağı **aynı fonksiyonları** çağırır: atar,
+bekler, ısırınca dokunur, makarayı sürer, kartı kapatır, sahneyi değiştirir.
+Gerçek dokunuş yerine geçmez ama döngüyü ve süreleri ölçer.
+
+`--shots` kareleri `%APPDATA%\Godot\app_userdata\Fish & Fish\shot_*.png`
+altına yazar. `--headless` ile çalışmaz (çizen bir pencere gerekir);
+`--write-movie` ise headless'ta çöküyor, kullanma.
+
+Kaydı elle kurcalamak (belirli bir faza atlamak) için:
+`%APPDATA%\Godot\app_userdata\Fish & Fish\fishandfish_save.json` —
+`phase` 0=sabah 1=akşam 2=gece.
 
 ---
 
@@ -353,7 +431,7 @@ Palet `scripts/palette.gd` içinde tek yerde.
 
 ---
 
-## Zorluk tasarımı (karar verildi, cilalama aşamasında uygulanacak)
+## Zorluk tasarımı (karar verildi, yarısı uygulandı)
 
 Oyuncu kararı, not edilsin:
 
@@ -371,10 +449,13 @@ yeni bölge   → balıklar sertleşir     → olta avantajı sıfırlanır,
 Yani olta **sayı büyütmez, kapı açar** kuralı korunuyor; bar genişliği de
 o kapının anahtarı oluyor.
 
-**Ayrıca:** hiçbir balık belirli bir sürenin altında tutulmamalı. Şu an
-bazı kolay balıklar ~1 saniyede bitiyor, ekranın açılmasıyla kapanması bir
-oluyor; bu ödül hissini yok ediyor. Minimum dövüş süresi (≈2.5 sn) gerekli
-— `START_PROGRESS` düşürülerek ya da dolum hızına tavan koyarak.
+**Minimum dövüş süresi: YAPILDI.** `MIN_FIGHT = 5.5` — yukarıdaki
+"Makara hissi" bölümüne bak. En kolay balık bile kusursuz oyunda 6 saniye
+sürüyor, ölçüldü.
+
+**Bar genişliğinin zorluktan ayrılması: henüz yapılmadı.** Şu an numune
+(`prize`) hem dolum hızını hem balık hızını etkiliyor; karara göre dolum
+çarpanı oltaya, hız numuneye bağlanmalı.
 
 ---
 
@@ -511,17 +592,22 @@ Kural oltayla aynı: **sayı büyütmez, işi kolaylaştırır.**
 
 - Patatesi soyma ve doğrama (şu an kapta hazır duruyor)
 - Ekipman aşınması/tamiri — bilerek alınmadı
+- Servis içinde gün ilerlemesi (müşteri sırası görünmüyor, sadece sayaç)
 - **Salon** — müşteriyi görmek. Bilerek en sona.
 
 ---
 
 ## Sırada ne var
 
-1. **Gerçek telefonda his ayarı.** Makara ve temizleme sabitlerini parmakla
-   oynayarak ayarlamak. Oyun artık telefonda çalışıyor; sıradaki iş bu.
-2. **Misina gerginliği** — basılı tutmanın bir maliyeti olsun; aynı parmağa
+1. **Gerçek telefonda his ayarı.** Dövüşler uzadı (6-27 sn); parmakla
+   oynanınca uzun mu geliyor, ölçülmesi gereken ilk şey bu.
+2. **Patatesi soyma ve doğrama** — şu an kapta hazır duruyor, mutfaktaki
+   tek sahte adım.
+3. **Misina gerginliği** — basılı tutmanın bir maliyeti olsun; aynı parmağa
    ikinci karar ekler, mekaniğin ömrünü uzatır.
-4. Pixel font + UI teması (butonlar şu an Godot varsayılanı)
-5. Saat/hava döngüsü (şu an elle değişiyor)
-6. Kapanlar (kural yukarıda)
-7. İkinci bölge: nehir kenarı, dedenin istekleriyle açılır
+4. Bar genişliğini zorluktan ayırmak (karar verildi, yarısı yapıldı)
+5. Pixel font + UI teması (butonlar şu an Godot varsayılanı)
+6. Hava durumu — gün döngüsü var, hava yok
+7. Kapanlar (kural yukarıda)
+8. İkinci bölge: nehir kenarı, dedenin istekleriyle açılır
+9. **Salon** — en sona

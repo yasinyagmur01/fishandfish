@@ -15,14 +15,29 @@ const LIFT := 3.6            ## basili tutarken yukari ivme
 const GRAVITY := 2.10        ## birakinca asagi ivme
 const MAX_SPEED := 1.70
 const EDGE_BOUNCE := 0.22    ## kenara carpinca ne kadar geri seker
-const FILL_RATE := 0.44      ## saniyede dolum (cubuk baligin uzerindeyken)
-const DRAIN_BASE := 0.10
-const DRAIN_PER_DIFFICULTY := 0.0010
+
+## EN KISA DOVUS. Bir saniyede biten dovus odul gibi hissetmiyor; en
+## kotu baligi KUSURSUZ oynayan biri bile bu kadar ugrasir. FILL_RATE
+## bu sureden geri hesaplanir:
+##     FILL_RATE = (1 - START_PROGRESS) / (MIN_FIGHT * en_buyuk_fill_mult)
+## Sabitleri oynatirsan burayi yeniden hesapla, yoksa taban kacar.
+const MIN_FIGHT := 5.5
+const START_PROGRESS := 0.20
+const FILL_RATE := 0.125      ## saniyede dolum (cubuk baligin uzerindeyken)
+const FILL_MULT_MAX := 1.16   ## en kucuk numune
+
+## Dolum yavaslayinca bosalma da yavaslamali, yoksa hicbir balik
+## tutulmaz. Onemli olan oran: dolum/bosalma ~3:1.
+const DRAIN_BASE := 0.034
+const DRAIN_PER_DIFFICULTY := 0.00050
 ## Uzayan mucadelede gerilim artar — berabere kalmayi onler.
-const DRAIN_RAMP := 0.035
-const START_PROGRESS := 0.40
+const DRAIN_RAMP := 0.030
 const FISH_SPEED_MIN := 0.38
 const FISH_SPEED_MAX := 0.88
+
+## Dovus boyunca cubuktan hic cikmamak 5+ saniyede neredeyse imkansiz;
+## "kusursuz" artik "neredeyse hic kacirmadin" demek.
+const PERFECT_RATIO := 0.92
 
 const PROG_W := 9.0
 const GAP := 5.0
@@ -46,12 +61,16 @@ var _was_on_fish := false
 ## Numune: 0 kucuk ve kolay, 1 rekor boy ve cetin dovus.
 var _prize := 0.0
 var _fill_mult := 1.0
-## Balik cubuktan HIC cikmadiysa "perfect" — bir yildiz bonusu.
+## Dovusun neredeyse tamamini cubukta gecirdiyse "perfect" — bir yildiz
+## bonusu. Dovus uzadigi icin "hic cikmadi" sarti artik ulasilmaz.
 var _perfect := true
 
 ## Gelistirici: acikken cubugu balik pesinde otomatik surer.
 ## His ayari yaparken "mukemmel oyuncu" referansi verir.
 var autopilot := false
+## Her dovusun suresini basar. Denge tablosu binlerce dovus donduruyor,
+## orada kapali kalsin.
+var verbose := false
 
 
 func _ready() -> void:
@@ -64,7 +83,7 @@ func start(f: FishData, player_bar_size: float, prize := 0.0) -> void:
 	bar_size = player_bar_size
 	_prize = clampf(prize, 0.0, 1.0)
 	# Iri numune: daha yavas dolan (uzun suren) ve daha hizli kacan balik.
-	_fill_mult = lerpf(1.20, 0.70, _prize)
+	_fill_mult = lerpf(FILL_MULT_MAX, 0.74, _prize)
 	_perfect = true
 	_bar = 0.3
 	_bar_vel = 0.0
@@ -109,8 +128,6 @@ func _process(delta: float) -> void:
 
 	var half := bar_size * 0.5
 	var caught := absf(_fish_pos - _bar) <= half
-	if not caught:
-		_perfect = false
 	if caught != _was_on_fish:
 		# cubuk baligi yakaladi / kacirdi — cok kisik, sik duyulur
 		Audio.play("reel_in" if caught else "reel_out", -7.0, 1.0, 110)
@@ -126,6 +143,12 @@ func _process(delta: float) -> void:
 		_hit_flash = maxf(0.0, _hit_flash - delta * 4.0)
 
 	_progress = clampf(_progress, 0.0, 1.0)
+	# MIN_FIGHT garantisi. Matematik bunu zaten sagliyor; bu satir
+	# "hicbir balik su sureden kisada tutulmasin" kuralinin kilidi,
+	# ileride sabitler oynadiginda taban kendiliginden korunsun.
+	if _total_time < MIN_FIGHT:
+		_progress = minf(_progress, 0.995)
+
 	# Denge testinde yuz binlerce adim donuyor; cizim kuyruguna
 	# girmek gereksiz ve cok yavas.
 	if not autopilot:
@@ -141,6 +164,11 @@ func _end(success: bool) -> void:
 	var performance := 0.0
 	if _total_time > 0.01:
 		performance = clampf(_overlap_time / _total_time, 0.0, 1.0)
+	_perfect = success and performance >= PERFECT_RATIO
+	if verbose:
+		print("[reel] %-14s diff=%3d prize=%.2f  %5.2fs  overlap=%.2f  %s" % [
+				fish.display_name, fish.difficulty, _prize, _total_time,
+				performance, "TUTTU" if success else "KACTI"])
 	stop()
 	finished.emit(success, performance, _perfect)
 

@@ -38,6 +38,9 @@ var _splash_t := 0.0
 var _rod_wobble := 0.0
 var _bob_anim := 0.0
 var _demo_mode := false
+var _demo_wait := 0.0
+var _demo_start_day := 1
+var _panel_shot := false
 
 var _line_layer: Control
 var _reel: ReelMinigame
@@ -52,9 +55,19 @@ var _money_label: Label
 var _bait_label: Label
 var _dex_label: Label
 var _satchel_label: Label
-var _time_button: Button
+var _day_label: Label
+var _shift_label: Label
+var _main_button: Button
+var _day_panel: DayPanel
 
-const TIME_NAMES := ["Morning", "Day", "Evening", "Night"]
+## Vardiyanin isigi. Gunun hangi saatinde oldugunu anlatan en ucuz ve
+## en guclu sey arka planin rengi.
+const LIGHT := {
+	FishData.TimeBand.MORNING: Color(1.14, 1.00, 0.86),
+	FishData.TimeBand.DAY: Color(1.02, 1.12, 1.22),
+	FishData.TimeBand.EVENING: Color(1.0, 0.86, 0.74),
+	FishData.TimeBand.NIGHT: Color(0.44, 0.52, 0.80),
+}
 
 
 func _ready() -> void:
@@ -73,18 +86,20 @@ func _ready() -> void:
 	_refresh_hud()
 	Audio.ambience("amb_lake")
 	Audio.attach_click_sounds(self)
-	_enter_idle("Grandad's lake. Hold, then let go.")
+	_apply_light()
+	_refresh_shift()
+	_enter_idle(_opening_line())
 
 	# gelistirici kisayolu:  godot . ++ --demo
+	# Pilot TUM vardiyayi oynar: atar, bekler, isirinca dokunur, makarayi
+	# kusursuz surer, karti kapatir, vardiya bitene kadar tekrar eder.
+	# Gercek parmak yerine gecmez ama dongunun ve surelerin olcumu bu.
 	if OS.get_cmdline_user_args().has("--demo"):
 		_demo_mode = true
-		var which := &"alabalik"
-		for a in OS.get_cmdline_user_args():
-			if a.begins_with("--fish="):
-				which = StringName(a.substr(7))
-		_hooked = Game.fish_by_id(which)
-		_enter_reeling()
 		_reel.autopilot = true
+		_reel.verbose = true
+		_demo_start_day = Game.day
+		_demo_wait = 0.4
 
 
 ## Ekran oranina bagli her sey burada. Acilista ve her boyut
@@ -112,7 +127,7 @@ func _layout() -> void:
 
 func _build_line_layer() -> void:
 	_line_layer = Control.new()
-	_line_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_line_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_line_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_line_layer)
 	_line_layer.draw.connect(_draw_line)
@@ -227,6 +242,8 @@ func _build_hud() -> void:
 	_bait_label = _make_label(12, Palette.AQUA, Vector2(10, 24), 110)
 	_dex_label = _make_label(12, Palette.CREAM, Vector2(10, 40), 150)
 	_satchel_label = _make_label(12, Palette.PEACH, Vector2(10, 56), 150)
+	_day_label = _make_label(12, Palette.WHITE, Vector2(10, 72), 180)
+	_shift_label = _make_label(11, Palette.AQUA, Vector2(10, 88), 180)
 
 	_msg = _make_label(14, Palette.WHITE, Vector2(20, 236), 320,
 			HORIZONTAL_ALIGNMENT_CENTER)
@@ -238,24 +255,13 @@ func _build_hud() -> void:
 	_bite_mark.text = "!"
 	_bite_mark.visible = false
 
-	var journal_btn := _bottom_button("Journal", 10, 78)
+	var journal_btn := _bottom_button("Journal", 10, 86)
 	journal_btn.pressed.connect(func(): _journal.open())
 
-	var shop_btn := _bottom_button("To the shop", 92, 108)
-	shop_btn.pressed.connect(func():
-		Game.save_game()
-		get_tree().change_scene_to_file("res://scenes/kitchen.tscn"))
-
-	var bait_btn := _bottom_button("+Bait", 206, 58)
-	bait_btn.pressed.connect(func():
-		Game.bait += 10
-		Game.bait_changed.emit(Game.bait))
-
-	_time_button = _bottom_button("", 272, 78)
-	_time_button.pressed.connect(func():
-		Game.time_band = (Game.time_band + 1) % 4
-		Game.save_game()
-		_refresh_hud())
+	# Tek baglam butonu: vardiyaya gore ne yapilacagi o anda ne ise o.
+	# Saati elle degistiren buton kalkti; saat artik gunun kendisi.
+	_main_button = _bottom_button("", 104, 246)
+	_main_button.pressed.connect(_on_main_button)
 
 
 ## Alt kenara sabitlenmis buton. Ekran ne kadar uzun olursa olsun
@@ -284,17 +290,21 @@ func _build_widgets() -> void:
 	add_child(_power)
 
 	_card = CatchCard.new()
-	_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_card)
 
+	_day_panel = DayPanel.new()
+	_day_panel.confirmed.connect(_on_day_panel_confirmed)
+	add_child(_day_panel)
+
 	_journal = Journal.new()
-	_journal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_journal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_journal)
 	# defter acikken arkada oyun gorunmesin
 	var bg := ColorRect.new()
 	bg.color = Color(Palette.NIGHT0, 0.94)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_journal.add_child(bg)
 	_journal.move_child(bg, 0)
@@ -306,8 +316,108 @@ func _refresh_hud() -> void:
 	var d := Game.dex_completion()
 	_dex_label.text = "Journal: %d / %d" % [d.x, d.y]
 	_satchel_label.text = "Satchel: %d" % Game.satchel.size()
-	if _time_button != null:
-		_time_button.text = TIME_NAMES[Game.time_band]
+	if _day_label != null:
+		_day_label.text = "Day %d — %s" % [Game.day, Game.phase_name()]
+	if _shift_label != null:
+		if Game.phase == Game.Phase.EVENING:
+			_shift_label.text = "the shop is open"
+		elif Game.fish_left > 0:
+			_shift_label.text = "%d still out there" % Game.fish_left
+		else:
+			_shift_label.text = "the water has gone still"
+
+
+## ---------------------------------------------------------------- vardiya
+##
+## Gunun bir dongusu var: sabah golde, aksam dukkanda, gece son bir atis.
+## Gol sinirsiz degil — her vardiyada sayili balik oltaya gelir. Az balik,
+## ama her biri icin ugrasilir.
+
+func _apply_light() -> void:
+	var tint: Color = LIGHT.get(Game.time_band, Color.WHITE)
+	var bg := get_node_or_null("Background")
+	if bg != null:
+		bg.modulate = tint
+	bobber.modulate = Color.WHITE.lerp(tint, 0.6)
+
+
+func _opening_line() -> String:
+	match Game.phase:
+		Game.Phase.MORNING:
+			if Game.shift_over():
+				return "The lake has gone quiet. Time to open up."
+			if Game.day == 1:
+				return "Grandad's lake. Hold, then let go."
+			return "Morning on the water."
+		Game.Phase.EVENING:
+			return "They will be queuing at the shop."
+		_:
+			if Game.shift_over():
+				return "That is the last of them."
+			return "Night. Something moves under the lamps."
+
+
+## Baglam butonu ve HUD'u vardiyaya gore tazeler.
+func _refresh_shift() -> void:
+	_apply_light()
+	match Game.phase:
+		Game.Phase.MORNING:
+			_main_button.text = "Open the shop" if Game.shift_over() else "Open up early"
+		Game.Phase.EVENING:
+			_main_button.text = "To the shop"
+		_:
+			_main_button.text = "Turn in" if Game.shift_over() else "Turn in early"
+	_refresh_hud()
+
+
+func _on_main_button() -> void:
+	match Game.phase:
+		Game.Phase.MORNING:
+			Game.open_service()
+			Game.save_game()
+			get_tree().change_scene_to_file("res://scenes/kitchen.tscn")
+		Game.Phase.EVENING:
+			Game.save_game()
+			get_tree().change_scene_to_file("res://scenes/kitchen.tscn")
+		_:
+			_close_the_day()
+
+
+func _close_the_day() -> void:
+	var sum := Game.end_day()
+	var lines := [
+		"%d fish out of the water" % int(sum["catches"]),
+		"%d plates over the counter" % int(sum["dishes"]),
+		"%d g taken, %d g of it tips" % [int(sum["takings"]), int(sum["tips"])],
+	]
+	if int(sum["dishes"]) == 0:
+		lines.append("")
+		lines.append("Nobody got fed today.")
+	_day_panel.open("Day %d is done" % int(sum["day"]), lines, "Sleep")
+
+
+func _on_day_panel_confirmed() -> void:
+	_refresh_shift()
+	_enter_idle(_opening_line())
+
+
+## Vardiya bittigi anda cagrilir: ne kaldigini soyler, kapiyi gosterir.
+func _check_shift() -> void:
+	_refresh_shift()
+	if not Game.shift_over():
+		return
+	if Game.phase == Game.Phase.EVENING:
+		_msg.text = "The shop is open."
+		_hint.text = "they are waiting"
+	elif Game.phase == Game.Phase.MORNING:
+		var why := "The lake has gone quiet."
+		if Game.bait <= 0:
+			why = "Out of bait for today."
+		_msg.text = why
+		_hint.text = "open the shop"
+	else:
+		_msg.text = "That is the last of them."
+		_hint.text = "turn in"
 
 
 ## ---------------------------------------------------------------- durumlar
@@ -324,9 +434,17 @@ func _enter_idle(message := "") -> void:
 
 
 func _begin_charge() -> void:
+	if Game.phase == Game.Phase.EVENING:
+		_msg.text = "The shop is open. They are waiting."
+		_hint.text = "head in"
+		return
+	if Game.fish_left <= 0:
+		_msg.text = "Nothing is biting now."
+		_hint.text = "the shift is over"
+		return
 	if Game.bait <= 0:
-		_msg.text = "Out of bait."
-		_hint.text = "grab some below"
+		_msg.text = "Out of bait for today."
+		_hint.text = "the shift is over"
 		return
 	state = State.CHARGING
 	_rod_wobble = 0.0
@@ -375,6 +493,10 @@ func _on_cast_landed() -> void:
 
 func _enter_bite() -> void:
 	state = State.BITE
+	# Balik oltaya geldi: kacirsa da vardiyadan dusuyor. Her isirma
+	# sayili oldugu icin her dovus ciddi.
+	Game.take_fish()
+	_refresh_shift()
 	_timer = BITE_WINDOW
 	_bite_mark.position = bobber.position + Vector2(-10, -42)
 	_bite_mark.visible = true
@@ -414,11 +536,60 @@ func _on_reel_finished(success: bool, performance: float, perfect: bool) -> void
 	else:
 		Audio.play("catch_fail")
 		_enter_idle("It got away.")
+		_check_shift()
 
 
 ## ---------------------------------------------------------------- dongu
 
+## Pilot: oyuncunun parmaginin yapacagi her seyi ayni fonksiyonlardan
+## cagirir, yani gercek durum makinesini dolasir.
+func _demo_drive(delta: float) -> void:
+	_demo_wait -= delta
+	if _demo_wait > 0.0:
+		return
+	if _day_panel.visible:
+		# Insan karti okur; pilot da okusun ki kayitta gorunsun.
+		if not _panel_shot:
+			_panel_shot = true
+			Game.shot("day_panel")
+			_demo_wait = 0.4
+			return
+		_panel_shot = false
+		_day_panel.confirm()
+		return
+	match state:
+		State.IDLE:
+			if Game.shift_over():
+				print("[lake] vardiya bitti: gun %d, %s" % [
+						Game.day, Game.phase_name()])
+				if Game.day > _demo_start_day:
+					get_tree().quit()
+				elif Game.phase == Game.Phase.MORNING:
+					Game.open_service()
+					get_tree().change_scene_to_file("res://scenes/kitchen.tscn")
+				elif Game.phase == Game.Phase.EVENING:
+					get_tree().change_scene_to_file("res://scenes/kitchen.tscn")
+				else:
+					_close_the_day()
+					_demo_wait = 2.0
+				return
+			_begin_charge()
+			_demo_wait = 0.9
+		State.CHARGING:
+			_release_cast()
+		State.BITE:
+			_enter_reeling()
+			Game.shot("lake_%s" % Game.phase_name().to_lower())
+		State.RESULT:
+			_card.dismiss()
+			_enter_idle()
+			_check_shift()
+			_demo_wait = 0.3
+
+
 func _process(delta: float) -> void:
+	if _demo_mode:
+		_demo_drive(delta)
 	_bob_anim += delta
 	_rod_wobble = maxf(0.0, _rod_wobble - delta * 2.4)
 
@@ -447,12 +618,13 @@ func _process(delta: float) -> void:
 			if _timer <= 0.0:
 				Audio.play("catch_fail", -5.0)
 				_enter_idle("Missed it. Lost the bait.")
+				_check_shift()
 
 
 ## ---------------------------------------------------------------- girdi
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _journal.visible:
+	if _journal.visible or _day_panel.visible:
 		return
 	var down := false
 	var up := false
@@ -489,3 +661,4 @@ func _unhandled_input(event: InputEvent) -> void:
 			if down:
 				_card.dismiss()
 				_enter_idle("Again?")
+				_check_shift()

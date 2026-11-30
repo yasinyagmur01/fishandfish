@@ -72,6 +72,9 @@ var _sauce := 0.0
 var _doodle: PackedVector2Array = PackedVector2Array()
 ## Cipsler tabaga konduklari anda ne kadar kizarmisti
 var _chips_done := Order.Done.GOLDEN
+## Musteriler arasi bosluk. Odeme satiri okunsun, tezgah bir an bos
+## kalsin, sonraki musteri gelsin.
+var _between := 0.0
 
 ## Gelistirici pilotu: tum tarifi kendi kendine oynar.
 ##   godot . res://scenes/kitchen.tscn ++ --demo
@@ -81,6 +84,7 @@ var _demo := false
 var _demo_step := 0
 var _demo_wait := 0.0
 var _demo_t := 0.0
+var _panel_shot := false
 
 var _held := ""              ## "", "knife", "fillet", "skimmer", "sauce"
 var _finger := Vector2.ZERO
@@ -122,6 +126,8 @@ var _upgrade_panel: Control
 var _upgrade_btn: Button
 var _customer_label: Label
 var _request_label: Label
+var _day_label: Label
+var _day_panel: DayPanel
 
 
 func _ready() -> void:
@@ -131,9 +137,29 @@ func _ready() -> void:
 	resized.connect(_layout)
 	Audio.ambience("amb_shop")
 	Audio.attach_click_sounds(self)
-	_new_order()
 	_demo = OS.get_cmdline_user_args().has("--demo")
+	if _demo:
+		_stock_for_demo()
+	# Dukkana girmek servisi acar. Aksam sayili musteri gelir; cok is
+	# cikarmak degil, gelen uc dort tabaga ugrasmak esas.
+	if Game.phase != Game.Phase.EVENING:
+		Game.open_service()
+	if Game.customers_left <= 0:
+		_service_over()
+	else:
+		_new_order()
 	set_process(true)
+
+
+## Pilot icin tezgahi doldurur: dogrulama kaydin icindekine bagli olmasin.
+func _stock_for_demo() -> void:
+	while Game.satchel.size() < Game.SERVICE_CUSTOMERS + 1:
+		var f: FishData = Game.all_fish[0]
+		Game.satchel.append({
+			"id": String(f.id), "name": f.display_name,
+			"length_cm": 28.0, "stars": 2,
+			"value": f.value_for(28.0, 2), "source": "demo",
+		})
 
 
 func _load_sprites() -> void:
@@ -154,6 +180,7 @@ func _build_ui() -> void:
 	_request_label = _label(11, Palette.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	_request_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ticket = _label(10, Palette.AQUA, HORIZONTAL_ALIGNMENT_LEFT)
+	_day_label = _label(11, Palette.AQUA, HORIZONTAL_ALIGNMENT_RIGHT)
 	_msg = _label(11, Palette.AQUA, HORIZONTAL_ALIGNMENT_CENTER)
 
 	_what_btn = Button.new()
@@ -185,12 +212,18 @@ func _build_ui() -> void:
 	_serve_btn.visible = false
 	add_child(_serve_btn)
 
+	# Servisi erken kapatmak oyuncunun hakki: satchel bosaldiysa ya da
+	# bugun bu kadarsa, aksami kendisi bitirir.
 	_back_btn = Button.new()
-	_back_btn.text = "Back to the lake"
-	_back_btn.pressed.connect(func():
-		Game.save_game()
-		get_tree().change_scene_to_file("res://scenes/main.tscn"))
+	_back_btn.text = "Call it a night"
+	_back_btn.pressed.connect(_service_over)
 	add_child(_back_btn)
+
+	_day_panel = DayPanel.new()
+	_day_panel.confirmed.connect(func():
+		Game.close_service()
+		get_tree().change_scene_to_file("res://scenes/main.tscn"))
+	add_child(_day_panel)
 
 
 func _label(fsize: int, col: Color, align: int) -> Label:
@@ -215,6 +248,8 @@ func _layout() -> void:
 	# --- baslik: musteri kendi agziyla konusur
 	_money.position = Vector2(10, 4)
 	_money.size = Vector2(150, 18)
+	_day_label.position = Vector2(w - 176, 6)
+	_day_label.size = Vector2(168, 16)
 	_customer_label.position = Vector2(10, 20)
 	_customer_label.size = Vector2(w - 150, 16)
 	_request_label.position = Vector2(10, 34)
@@ -450,9 +485,13 @@ func _new_order() -> void:
 	_customer_label.text = order.customer
 	_request_label.text = "\"%s\"" % order.request
 	_ticket.text = ""
+	_between = 0.0
+	# Pilot her musteriyi bastan oynar.
+	_demo_step = 0
+	_demo_wait = 0.3
 
 	if Game.satchel.is_empty():
-		_msg.text = "Satchel is empty. Go and catch something."
+		_msg.text = "Satchel is empty — call it a night."
 	else:
 		_selected = Game.satchel[0]
 		_selected_fish = Game.fish_by_id(StringName(_selected["id"]))
@@ -463,13 +502,29 @@ func _new_order() -> void:
 
 func _refresh_money() -> void:
 	_money.text = "%d g" % Game.money
+	if _day_label != null:
+		var left := Game.customers_left
+		_day_label.text = "Day %d — evening — %s" % [Game.day,
+				"%d to go" % left if left > 0 else "last one"]
 
 
 ## ---------------------------------------------------------------- dongu
 
 func _process(delta: float) -> void:
+	if _between > 0.0:
+		_between = maxf(0.0, _between - delta)
+		if _between <= 0.0:
+			_new_order()
 	if _demo:
-		_demo_drive(delta)
+		if _day_panel.visible:
+			if not _panel_shot:
+				_panel_shot = true
+				Game.shot("service_over")
+				return
+			_day_panel.confirm()
+			return
+		if order != null:
+			_demo_drive(delta)
 	if _return_t > 0.0:
 		_return_t = maxf(0.0, _return_t - delta * 4.0)
 
@@ -856,6 +911,44 @@ func _chip_doneness() -> int:
 	return Order.Done.GOLDEN
 
 
+## Bir musteri gitti. Aksamda sayili musteri var; bitince servis kapanir.
+func _next_customer(note: String) -> void:
+	Game.customers_left = maxi(0, Game.customers_left - 1)
+	Game.save_game()
+	order = null
+	fish_state = FishState.NONE
+	chip_state = ChipState.NONE
+	_held = ""
+	_skimmer_loaded = false
+	_serve_btn.visible = false
+	_customer_label.text = ""
+	_request_label.text = ""
+	_ticket.text = ""
+	_msg.text = note
+	_refresh_money()
+	if Game.customers_left <= 0:
+		_service_over()
+	else:
+		_between = 2.4
+
+
+## Servis kapandi: gunun hesabi. Gece gole son bir atis kaldi.
+func _service_over() -> void:
+	order = null
+	_between = 0.0
+	_serve_btn.visible = false
+	_customer_label.text = ""
+	_request_label.text = ""
+	var lines := [
+		"%d plates over the counter" % Game.day_dishes,
+		"%d g in the till" % Game.day_takings,
+		"%d g of it left as tips" % Game.day_tips,
+	]
+	if Game.day_dishes == 0:
+		lines = ["Nobody got fed tonight.", "", "The satchel was empty."]
+	_day_panel.open("Service over", lines, "Close up")
+
+
 func _serve() -> void:
 	if _selected_fish == null or order == null:
 		return
@@ -877,8 +970,7 @@ func _serve() -> void:
 		Audio.play("catch_fail")
 		Audio.haptic(80)
 		print("[kit] IADE wrong=%d  %s" % [wrong, ", ".join(res["notes"])])
-		_msg.text = "Sent back. %s" % ", ".join(res["notes"])
-		_new_order()
+		_next_customer("Sent back. %s" % ", ".join(res["notes"]))
 		return
 
 	var cook := 1.0 - clampf((_fish_timer - FISH_FRY) / BURN_AFTER, 0.0, 1.0) * 0.6
@@ -888,20 +980,23 @@ func _serve() -> void:
 	var tip := int(round(base * 0.35 * _happy))
 
 	Game.dishes_served += 1
+	Game.day_dishes += 1
+	Game.day_takings += pay + tip
+	Game.day_tips += tip
 	Game.add_money(pay + tip)
 	Game.save_game()
 	Audio.play("coin")
 	Audio.haptic(50)
 	_refresh_money()
 
-	print("[kit] SERVIS pay=%d tip=%d wrong=%d happy=%.2f" % [pay, tip, wrong, _happy])
+	print("[kit] SERVIS pay=%d tip=%d wrong=%d happy=%.2f  %s" % [
+			pay, tip, wrong, _happy, ", ".join(res["notes"])])
 	var line := "%s paid %d g" % [order.customer, pay]
 	if tip > 0:
 		line += " and left %d g tip" % tip
 	if wrong == 1:
 		line += " — %s" % res["notes"][0]
-	_msg.text = line
-	_new_order()
+	_next_customer(line)
 
 
 ## ---------------------------------------------------------------- cizim
