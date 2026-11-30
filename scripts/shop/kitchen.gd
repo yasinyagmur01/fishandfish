@@ -58,11 +58,13 @@ var _customer := ""
 var _demo := false
 var _demo_step := 0
 var _demo_wait := 0.0
+var _demo_t := 0.0
 
 var _held := ""              ## "", "knife", "fillet", "skimmer", "sauce"
 var _finger := Vector2.ZERO
 var _held_from := Vector2.ZERO
 var _last_cut := Vector2.ZERO
+var _pointer_down := false
 var _return_t := 0.0
 var _return_what := ""
 var _flash := {}             ## bolge adi -> parlama suresi
@@ -270,6 +272,7 @@ func _process(delta: float) -> void:
 
 ## Pilot: elle yapilacak her hareketi sirayla yapar.
 func _demo_drive(delta: float) -> void:
+	_demo_t += delta
 	_demo_wait -= delta
 	if _demo_wait > 0.0:
 		return
@@ -282,7 +285,7 @@ func _demo_drive(delta: float) -> void:
 			_demo_wait = 0.4
 		1:
 			var c := _z_board.get_center()
-			_finger = c + Vector2(sin(Time.get_ticks_msec() * 0.02) * 60.0, 0)
+			_finger = c + Vector2(sin(_demo_t * 11.0) * 70.0, 0)
 			_drag(_finger)
 			if fish_state == FishState.CUT:
 				_drop(_finger)
@@ -301,8 +304,8 @@ func _demo_drive(delta: float) -> void:
 		7:  # haslama bitsin
 			if chip_state == ChipState.BLANCHED:
 				_demo_step = 8
-		8:  # kevgir -> ikinci kizartma
-			_carry_to("skimmer", _z_skimmer_home.get_center(), _z_well_chips.get_center(), 9, 0.4)
+		8:  # YAGDAN CIKAR ve geri daldir — oyuncunun yapacagi hareket
+			_carry_to("skimmer", _z_well_chips.get_center(), _z_well_chips.get_center(), 9, 0.4)
 		9:
 			if chip_state == ChipState.FRIED and fish_state == FishState.FRIED:
 				_demo_step = 10
@@ -365,9 +368,12 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pos = event.position
 		press = 1 if event.pressed else 0
+		_pointer_down = event.pressed
 	elif event is InputEventMouseMotion:
 		pos = event.position
-		moved = (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0
+		# button_mask dokunmatik emulasyonunda her zaman dolu gelmiyor;
+		# basili olup olmadigini kendimiz takip ediyoruz.
+		moved = _pointer_down
 		if not moved:
 			return
 	else:
@@ -388,14 +394,17 @@ func _pick_up(pos: Vector2) -> void:
 		return
 	if _z_knife_home.has_point(pos):
 		_grab("knife", _z_knife_home.get_center())
-	elif _z_skimmer_home.has_point(pos) or (_held == "" and _skimmer_over(pos)):
+	elif _z_skimmer_home.has_point(pos) or _skimmer_over(pos):
+		if _skimmer_over(pos):
+			# Yagdan cikariyoruz: cipsler artik kevgirde gorunsun.
+			_skimmer_loaded = true
 		_grab("skimmer", _z_skimmer_home.get_center())
 	elif _z_sauce_home.has_point(pos):
 		_grab("sauce", _z_sauce_home.get_center())
 	elif _z_board.has_point(pos) and fish_state in [
 			FishState.CUT, FishState.FLOURED, FishState.BATTERED]:
 		_grab("fillet", _z_board.get_center())
-	elif _z_well_fish.has_point(pos) and fish_state == FishState.FRIED:
+	elif _z_well_fish.grow(12).has_point(pos) and fish_state == FishState.FRIED:
 		_grab("fillet", _z_well_fish.get_center())
 	else:
 		# Bos ele dokunmak: referans oyundaki gibi sessizce hicbir sey olmaz.
@@ -409,6 +418,7 @@ func _skimmer_over(pos: Vector2) -> bool:
 
 
 func _grab(what: String, from: Vector2) -> void:
+	print("[kit] grab %s  fish=%d chips=%d" % [what, fish_state, chip_state])
 	_held = what
 	_held_from = from
 	_last_cut = Vector2.ZERO
@@ -445,6 +455,8 @@ func _drop(pos: Vector2) -> void:
 	if _held == "":
 		return
 	var what := _held
+	print("[kit] drop %s at %s  plate=%s  fish=%d chips=%d" % [
+		what, pos, _z_plate.has_point(pos), fish_state, chip_state])
 	_held = ""
 
 	match what:
@@ -461,43 +473,52 @@ func _drop(pos: Vector2) -> void:
 	_return_t = 1.0
 
 
+## Kevgir mantigi.
+##
+## Kural: kevgir ya BOS ya DOLU. Yaga indirmek onu bosaltir (cipsler yagda
+## kalir), yagdan almak doldurur. Iki kizartma arasindaki "cikar ve geri
+## daldir" hareketi boylece dogal calisir.
+##
+## Onceki surumde yagdan cikarinca kevgir dolu kaliyor ama geri birakinca
+## "zaten elinde" deyip ikinci kizartmayi baslatmiyordu: cips sonsuza kadar
+## yagda kaliyordu.
 func _drop_skimmer(pos: Vector2) -> void:
-	# Patates kabindan cig cips al
-	if _z_potato.has_point(pos) and chip_state == ChipState.NONE:
+	# patates kabindan cig cips al
+	if _z_potato.grow(12).has_point(pos) and chip_state == ChipState.NONE:
 		chip_state = ChipState.RAW
 		_skimmer_loaded = true
 		Audio.play_varied("ui_tap")
-		_msg.text = "Raw chips. First fry, low and slow."
+		_msg.text = "Raw chips. First fry — low, just to soften them."
 		return
 
-	# Yaga daldir
-	if _z_well_chips.has_point(pos):
-		if chip_state == ChipState.RAW:
-			chip_state = ChipState.FRYING_1
-			_chip_timer = 0.0
-			_skimmer_loaded = false
-			Audio.play_varied("fry_drop", -2.0)
-			Audio.haptic(30)
-			_msg.text = "Blanching..."
+	# yaga indir
+	if _z_well_chips.grow(12).has_point(pos):
+		if not _skimmer_loaded:
+			_msg.text = "The skimmer is empty."
 			return
-		if chip_state == ChipState.BLANCHED and not _skimmer_loaded:
-			chip_state = ChipState.FRYING_2
-			_chip_timer = 0.0
-			Audio.play_varied("fry_drop", -2.0)
-			Audio.haptic(30)
-			_msg.text = "Second fry — this is the one that crisps them."
-			return
-		if chip_state in [ChipState.BLANCHED, ChipState.FRIED] and _skimmer_loaded:
-			_msg.text = "Already holding them."
-			return
+		match chip_state:
+			ChipState.RAW:
+				chip_state = ChipState.FRYING_1
+				_chip_timer = 0.0
+				_skimmer_loaded = false
+				Audio.play_varied("fry_drop", -2.0)
+				Audio.haptic(30)
+				_msg.text = "Blanching..."
+			ChipState.BLANCHED:
+				chip_state = ChipState.FRYING_2
+				_chip_timer = 0.0
+				_skimmer_loaded = false
+				Audio.play_varied("fry_drop", -2.0)
+				Audio.haptic(30)
+				_msg.text = "Second fry — this is the one that crisps them."
+			ChipState.FRIED:
+				_msg.text = "They are done. Take them to the plate."
+			_:
+				pass
+		return
 
-	# Yagdan cikar
-	if chip_state == ChipState.BLANCHED and not _skimmer_loaded \
-			and not _z_well_chips.has_point(pos):
-		_skimmer_loaded = true
-
-	# Tabaga bosalt
-	if _z_plate_chips.has_point(pos) and chip_state == ChipState.FRIED:
+	# tabaga bosalt
+	if _z_plate.has_point(pos) and chip_state == ChipState.FRIED 			and _skimmer_loaded:
 		chip_state = ChipState.PLATED
 		_skimmer_loaded = false
 		Audio.play_varied("ui_tap", 1.0)
@@ -506,28 +527,34 @@ func _drop_skimmer(pos: Vector2) -> void:
 		_msg.text = "Chips on the plate."
 		return
 
+	# baska bir yere birakildi: kevgir icindekiyle birlikte yerine doner
+	if _skimmer_loaded and chip_state == ChipState.BLANCHED:
+		_msg.text = "Blanched. Lower them back in to crisp them up."
+	elif _skimmer_loaded and chip_state == ChipState.FRIED:
+		_msg.text = "Golden. They want a plate."
+
 
 func _drop_fillet(pos: Vector2) -> void:
-	if _z_flour.has_point(pos) and fish_state == FishState.CUT:
+	if _z_flour.grow(12).has_point(pos) and fish_state == FishState.CUT:
 		fish_state = FishState.FLOURED
 		Audio.play_varied("ui_tap", -2.0, 0.2)
 		_flash["flour"] = 1.0
 		_msg.text = "Floured. Now into the batter."
 		return
-	if _z_batter.has_point(pos) and fish_state == FishState.FLOURED:
+	if _z_batter.grow(12).has_point(pos) and fish_state == FishState.FLOURED:
 		fish_state = FishState.BATTERED
 		Audio.play_varied("plop", -6.0, 1.3)
 		_flash["batter"] = 1.0
 		_msg.text = "Battered. Into the oil."
 		return
-	if _z_well_fish.has_point(pos) and fish_state == FishState.BATTERED:
+	if _z_well_fish.grow(12).has_point(pos) and fish_state == FishState.BATTERED:
 		fish_state = FishState.FRYING
 		_fish_timer = 0.0
 		Audio.play_varied("fry_drop", -1.0)
 		Audio.haptic(35)
 		_msg.text = "Frying..."
 		return
-	if _z_plate_fish.has_point(pos) and fish_state == FishState.FRIED:
+	if _z_plate.has_point(pos) and fish_state == FishState.FRIED:
 		fish_state = FishState.PLATED
 		Audio.play_varied("ui_tap", 1.0)
 		Audio.haptic(25)
