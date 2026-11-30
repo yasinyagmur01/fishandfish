@@ -424,6 +424,60 @@ değil — hızlı ya da yavaş çekmen fark etmez.
 Tüm tarifi kendi kendine oynar. Gerçek dokunuş testinin yerini tutmaz ama
 mantığı ve her aşamanın görünüşünü doğrular.
 
+### Referans oyunun oynanışı (araştırıldı)
+
+Sadece ekran görüntüsüne bakmak yetmiyordu; oynanışı araştırdım.
+Good Coffee, Great Coffee'nin gerçekte nasıl çalıştığı:
+
+**Mutluluk ölçeri, sayaç değil.** Müşteri beklerken mutluluğu azalıyor.
+Servis anındaki mutluluk bahşişi belirliyor. İlk büyük düşüş %50'de.
+Büyük/karmaşık siparişler daha yavaş azalıyor. Oyunu duraklatmak
+mutluluğu durdurmuyor.
+
+**Sipariş müşterinin kendi ağzından, bazen bilmece gibi.** Pop kültür
+göndermesi yapan da var, süt için sadece "MÖÖ" diyen de. Kafan karışırsa
+**"Ne?" diye sorabiliyorsun** — küçük bir mutluluk bedeli var ama yanlış
+yapmaktan iyi. Oyunun bütün karakteri buradan geliyor.
+
+**Doğruluk hızdan önemli.** Yanlış içecek = iade = %100 kayıp. Düşük
+bahşiş yanlış siparişten iyi.
+
+**Oranlar önemli, sıra önemsiz.** Fazla süt/su koyarsan iade geliyor. Ama
+espressoyu önce mi sonra mı koyduğun fark etmiyor.
+
+**Yükseltmeler hassasiyeti kolaylaştırıyor, sayı büyütmüyor.** Çizgili
+bardak alınca ölçmek kolaylaşıyor. Bizim "olta kapı açar" kuralımızla
+birebir aynı felsefe.
+
+**Ekipman bozuluyor.** Değirmen ve makine birkaç gün sonra arızalanıyor,
+tamir gerekiyor; yükseltince tamir ucuzluyor. Paraya iş çıkarıyor.
+
+**Latte art: sayacın DURDUĞU, cezasız, tamamen ifade amaçlı adım.**
+İstersen tamamen atlıyorsun, müşteri hiç bahsetmiyor. İnsanlar sosyal
+medyada kendi çizimlerini paylaşıyor. Senin "sosla tabağa bir şey yazmak"
+fikrin tam olarak bu — ve kanıtlanmış bir tasarım.
+
+**Tarif defteri serbestçe açılıyor**, sipariş almadan önce bakmak
+mutluluğu düşürmüyor.
+
+**Enerji sistemi var** (günde 10, azami 120) — ve oyunun en çok
+eleştirilen yanı bu. Biz almayacağız, zaten istemiyorsun.
+
+### Bizim mutfağa ne alınacak
+
+| alınacak | neden |
+|---|---|
+| Siparişi müşterinin ağzından vermek + "Ne?" butonu | Karakterin tamamı buradan geliyor, maliyeti sadece metin |
+| Mutluluk ölçeri (sayaç değil) | Yumuşak baskı; bahşiş buna bağlansın |
+| Yanlış tabak = iade | Doğruluğu hızdan önemli kılar |
+| Tuz/sirke/sos oranları | Karar katmanı; sprite'lar hazır, bağlı değil |
+| Dedenin tarif kartı, serbest açılır | Deftere zaten sahibiz, oraya bağlanır |
+| **Tabaklama = sayacın durduğu ifade anı** | Latte art'ın karşılığı; oyunun imzası olabilir |
+| Ekipman aşınması ve tamiri | Dükkân parasına iş çıkarır |
+| Hassasiyeti kolaylaştıran yükseltmeler | "Kapı açar, sayı büyütmez" kuralına uyar |
+
+**Alınmayacak:** enerji sistemi, reklam, elmas.
+
 ### Henüz yapılmadı
 
 - Patatesi soyma ve doğrama (şu an kapta hazır duruyor)
