@@ -24,6 +24,15 @@ const BURN_AFTER := 9.0    ## bu kadar fazladan beklerse kararmaya baslar
 const CUT_NEEDED := 1.0
 ## Baligi ayirmak icin parmagin kat etmesi gereken toplam yol (piksel).
 const CUT_LENGTH := 230.0
+## Yukseltmeler. Hicbiri daha cok para vermez; hepsi isi okunur kilar.
+const UPGRADES := [
+	{"id": "honed_knife", "name": "Honed knife", "price": 90,
+	 "desc": "Cuts through in half the strokes."},
+	{"id": "measured", "name": "Measured bottles", "price": 150,
+	 "desc": "Shows how much you have poured, in words."},
+	{"id": "timer_bell", "name": "Fryer timer", "price": 220,
+	 "desc": "Marks the window where the chips are golden."},
+]
 ## Androidin gezinme cubugu ekranin en altinda duruyor; oraya konan
 ## buton dokunusu oyuna degil sisteme gider. Alt kenardan bosluk sart.
 const BOTTOM_SAFE := 42.0
@@ -47,9 +56,22 @@ var _selected_fish: FishData
 var _cut := 0.0              ## 0-1, bicakla kesme ilerlemesi
 var _fish_timer := 0.0
 var _chip_timer := 0.0
-var _sauce := 0.0            ## 0-1, tabaga sikilan sos
 var _skimmer_loaded := false ## kevgirde cips var mi
-var _customer := ""
+
+## --- siparis ve musteri ---
+var order: Order
+var _happy := 1.0            ## 1 = keyfi yerinde, 0 = sabri bitti
+var _happy_frozen := false   ## tabaklama ani ve tarif karti sirasinda durur
+var _asked := false          ## "Ne?" soruldu mu
+
+## --- tabaga eklenenler (0-1, basili tuttukca artar) ---
+var _salt := 0.0
+var _vinegar := 0.0
+var _sauce := 0.0
+## Sosla tabaga cizilen sekil — tamamen ifade, puani etkilemez.
+var _doodle: PackedVector2Array = PackedVector2Array()
+## Cipsler tabaga konduklari anda ne kadar kizarmisti
+var _chips_done := Order.Done.GOLDEN
 
 ## Gelistirici pilotu: tum tarifi kendi kendine oynar.
 ##   godot . res://scenes/kitchen.tscn ++ --demo
@@ -84,6 +106,8 @@ var _z_potato := Rect2()
 var _z_plate := Rect2()
 var _z_plate_fish := Rect2()
 var _z_plate_chips := Rect2()
+var _z_salt_home := Rect2()
+var _z_vinegar_home := Rect2()
 
 var _spr := {}
 var _msg: Label
@@ -91,6 +115,13 @@ var _ticket: Label
 var _money: Label
 var _serve_btn: Button
 var _back_btn: Button
+var _what_btn: Button
+var _recipe_btn: Button
+var _recipe_panel: Control
+var _upgrade_panel: Control
+var _upgrade_btn: Button
+var _customer_label: Label
+var _request_label: Label
 
 
 func _ready() -> void:
@@ -119,8 +150,34 @@ func _load_sprites() -> void:
 
 func _build_ui() -> void:
 	_money = _label(13, Palette.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
-	_ticket = _label(11, Palette.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
+	_customer_label = _label(11, Palette.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	_request_label = _label(11, Palette.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+	_request_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ticket = _label(10, Palette.AQUA, HORIZONTAL_ALIGNMENT_LEFT)
 	_msg = _label(11, Palette.AQUA, HORIZONTAL_ALIGNMENT_CENTER)
+
+	_what_btn = Button.new()
+	_what_btn.text = "What?"
+	_what_btn.add_theme_font_size_override("font_size", 11)
+	_what_btn.pressed.connect(_ask_what)
+	add_child(_what_btn)
+
+	_recipe_btn = Button.new()
+	_recipe_btn.text = "Recipe"
+	_recipe_btn.add_theme_font_size_override("font_size", 11)
+	_recipe_btn.pressed.connect(_toggle_recipe)
+	add_child(_recipe_btn)
+
+	_upgrade_btn = Button.new()
+	_upgrade_btn.text = "Shop"
+	_upgrade_btn.add_theme_font_size_override("font_size", 11)
+	_upgrade_btn.pressed.connect(func():
+		_upgrade_panel.visible = not _upgrade_panel.visible
+		_refresh_upgrades())
+	add_child(_upgrade_btn)
+
+	_build_recipe_panel()
+	_build_upgrade_panel()
 
 	_serve_btn = Button.new()
 	_serve_btn.text = "Serve it"
@@ -155,43 +212,60 @@ func _layout() -> void:
 	var w := size.x
 	var h := size.y
 
-	_money.position = Vector2(10, 5)
-	_money.size = Vector2(150, 20)
-	_ticket.position = Vector2(10, 24)
-	_ticket.size = Vector2(w - 20, 18)
+	# --- baslik: musteri kendi agziyla konusur
+	_money.position = Vector2(10, 4)
+	_money.size = Vector2(150, 18)
+	_customer_label.position = Vector2(10, 20)
+	_customer_label.size = Vector2(w - 150, 16)
+	_request_label.position = Vector2(10, 34)
+	_request_label.size = Vector2(w - 140, 46)
+	_ticket.position = Vector2(10, 80)
+	_ticket.size = Vector2(w - 20, 14)
 
-	# --- raf: malzemeler ve ALETLER bir sirada, hepsi gorunur ve iri
-	var shelf_y := 52.0
-	var shelf_h := 64.0
+	_what_btn.position = Vector2(w - 126, 24)
+	_what_btn.size = Vector2(58, 26)
+	_recipe_btn.position = Vector2(w - 64, 24)
+	_recipe_btn.size = Vector2(56, 26)
+	_upgrade_btn.position = Vector2(w - 64, 54)
+	_upgrade_btn.size = Vector2(56, 24)
+
+	# --- raf
+	var shelf_y := 104.0
+	var shelf_h := 54.0
 	_shelf = Rect2(0, shelf_y, w, shelf_h)
-	_z_flour = Rect2(8, shelf_y + 12, 74, 42)
-	_z_batter = Rect2(88, shelf_y + 10, 74, 46)
-	_z_potato = Rect2(168, shelf_y + 12, 58, 42)
-	_z_knife_home = Rect2(232, shelf_y + 18, 62, 26)
-	_z_skimmer_home = Rect2(298, shelf_y + 14, 56, 32)
+	_z_flour = Rect2(8, shelf_y + 10, 74, 40)
+	_z_batter = Rect2(88, shelf_y + 8, 74, 44)
+	_z_potato = Rect2(168, shelf_y + 10, 58, 40)
+	_z_knife_home = Rect2(232, shelf_y + 16, 62, 24)
+	_z_skimmer_home = Rect2(298, shelf_y + 12, 56, 30)
 
-	# --- fritoz: ONDE ve BUYUK
-	var fry_y := shelf_y + shelf_h + 22.0
-	var fry_h := maxf(108.0, h * 0.15)
+	# --- fritoz
+	var fry_y := shelf_y + shelf_h + 14.0
+	var fry_h := maxf(94.0, h * 0.145)
 	_z_fryer = Rect2(10, fry_y, w - 20, fry_h)
 	var well_w := (_z_fryer.size.x - 26.0) * 0.5
-	_z_well_chips = Rect2(_z_fryer.position.x + 8, fry_y + 18, well_w, fry_h - 28)
-	_z_well_fish = Rect2(_z_fryer.position.x + 18 + well_w, fry_y + 18, well_w, fry_h - 28)
+	_z_well_chips = Rect2(_z_fryer.position.x + 8, fry_y + 16, well_w, fry_h - 24)
+	_z_well_fish = Rect2(_z_fryer.position.x + 18 + well_w, fry_y + 16, well_w, fry_h - 24)
 
 	# --- kesme tahtasi
-	var board_y := _z_fryer.end.y + 18.0
-	var board_h := maxf(112.0, h * 0.16)
+	var board_y := _z_fryer.end.y + 14.0
+	var board_h := maxf(94.0, h * 0.145)
 	_z_board = Rect2(16, board_y, w - 32, board_h)
 
-	# --- tabak: kesikli yuvalar tabagin ICINDE
+	# --- tabak ve yanindaki baharat sutunu
+	# Tabak kalan bosluga gore buyur: uzun ekranda ortada kocaman bos
+	# tezgah kalmasin, kisa ekranda da mesajin uzerine binmesin.
 	var plate_y := _z_board.end.y + 20.0
-	var plate_h := maxf(100.0, h * 0.13)
-	_z_plate = Rect2(40, plate_y, w - 128, plate_h)
+	var plate_h := clampf(h - BOTTOM_SAFE - 116.0 - plate_y, 78.0, 132.0)
+	_z_plate = Rect2(28, plate_y, w - 136, plate_h)
 	var pc := _z_plate.get_center()
-	_z_plate_fish = Rect2(pc.x - 92, pc.y - 20, 86, 40)
-	_z_plate_chips = Rect2(pc.x + 6, pc.y - 20, 86, 40)
-	# sos tabagin yaninda dursun — kullanildigi yere yakin
-	_z_sauce_home = Rect2(w - 72, plate_y + 12, 34, 56)
+	_z_plate_fish = Rect2(pc.x - 80, pc.y - 18, 76, 36)
+	_z_plate_chips = Rect2(pc.x + 4, pc.y - 18, 76, 36)
+
+	var col_x := _z_plate.end.x + 10.0
+	_z_sauce_home = Rect2(col_x, plate_y + 4, 30, 50)
+	_z_salt_home = Rect2(col_x + 36, plate_y + 10, 24, 38)
+	_z_vinegar_home = Rect2(col_x + 68, plate_y + 2, 26, 52)
 
 	_msg.position = Vector2(10, h - BOTTOM_SAFE - 104)
 	_msg.size = Vector2(w - 20, 18)
@@ -200,32 +274,189 @@ func _layout() -> void:
 	_back_btn.position = Vector2(w * 0.5 - 85, h - BOTTOM_SAFE - 38)
 	_back_btn.size = Vector2(170, 36)
 
+	if _recipe_panel != null:
+		_recipe_panel.position = Vector2(20, 110)
+		_recipe_panel.size = Vector2(w - 40, h - 260)
+	if _upgrade_panel != null:
+		_upgrade_panel.position = Vector2(28, 140)
+		_upgrade_panel.size = Vector2(w - 56, 300)
+
+
+## Dedenin tarif karti. Serbestce acilir ve ACIKKEN MUSTERI BEKLEMEZ —
+## referans oyunda da tarife bakmak musteriyi uzmuyor.
+func _build_recipe_panel() -> void:
+	_recipe_panel = PanelContainer.new()
+	_recipe_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(Palette.NIGHT0, 0.97)
+	style.border_color = Palette.WOOD1
+	style.set_border_width_all(3)
+	for m in ["content_margin_left", "content_margin_right",
+			"content_margin_top", "content_margin_bottom"]:
+		style.set(m, 14)
+	_recipe_panel.add_theme_stylebox_override("panel", style)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	_recipe_panel.add_child(col)
+
+	var title := Label.new()
+	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_color_override("font_color", Palette.GOLD)
+	title.text = "Grandad's card"
+	col.add_child(title)
+
+	var body := Label.new()
+	body.add_theme_font_size_override("font_size", 10)
+	body.add_theme_color_override("font_color", Palette.CREAM)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.text = """FISH
+1. Knife along the board until it falls into two fillets.
+2. Through the flour.
+3. Into the beer batter.
+4. Into the oil. Lift it out when it's golden.
+
+CHIPS
+1. Skimmer into the spuds.
+2. Into the oil — first fry, low, just to soften.
+3. Lift it out, lower it back in — second fry, this is the one
+   that crisps them.
+4. Lift out soft for pale chips, late for crispy.
+
+FINISH
+Salt, vinegar, sauce on the plate. Hold the bottle to pour.
+Nothing said about them means normal.
+While both are plated, nobody is waiting — take your time."""
+	col.add_child(body)
+
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(_toggle_recipe)
+	col.add_child(close)
+	add_child(_recipe_panel)
+
+
+func _build_upgrade_panel() -> void:
+	_upgrade_panel = PanelContainer.new()
+	_upgrade_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(Palette.NIGHT0, 0.97)
+	style.border_color = Palette.WOOD1
+	style.set_border_width_all(3)
+	for m in ["content_margin_left", "content_margin_right",
+			"content_margin_top", "content_margin_bottom"]:
+		style.set(m, 12)
+	_upgrade_panel.add_theme_stylebox_override("panel", style)
+
+	var col := VBoxContainer.new()
+	col.name = "List"
+	col.add_theme_constant_override("separation", 8)
+	_upgrade_panel.add_child(col)
+	add_child(_upgrade_panel)
+
+
+func _refresh_upgrades() -> void:
+	var col: VBoxContainer = _upgrade_panel.get_node("List")
+	for c in col.get_children():
+		c.queue_free()
+
+	var title := Label.new()
+	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_color_override("font_color", Palette.GOLD)
+	title.text = "Kit — %d g" % Game.money
+	col.add_child(title)
+
+	for up in UPGRADES:
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 1)
+		var owned: bool = Game.has_upgrade(up["id"])
+
+		var name_label := Label.new()
+		name_label.add_theme_font_size_override("font_size", 12)
+		name_label.add_theme_color_override("font_color",
+				Palette.GOOD if owned else Palette.WHITE)
+		name_label.text = "%s — %s" % [up["name"],
+				"owned" if owned else "%d g" % up["price"]]
+		row.add_child(name_label)
+
+		var desc := Label.new()
+		desc.add_theme_font_size_override("font_size", 10)
+		desc.add_theme_color_override("font_color", Palette.MAUVE)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.text = up["desc"]
+		row.add_child(desc)
+
+		if not owned:
+			var buy := Button.new()
+			buy.text = "Buy"
+			buy.disabled = Game.money < int(up["price"])
+			buy.pressed.connect(func():
+				if Game.buy_upgrade(up["id"], int(up["price"])):
+					Audio.play("coin", -3.0)
+					_refresh_money()
+					_refresh_upgrades())
+			row.add_child(buy)
+		col.add_child(row)
+
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(func(): _upgrade_panel.visible = false)
+	col.add_child(close)
+	Audio.attach_click_sounds(col)
+
+
+func _toggle_recipe() -> void:
+	_recipe_panel.visible = not _recipe_panel.visible
+
+
+## Musteri lafi dolandirdiysa acikca sor. Kucuk bir keyif bedeli var.
+func _ask_what() -> void:
+	if order == null or _asked:
+		return
+	_asked = true
+	_happy = maxf(0.0, _happy - 0.08)
+	_ticket.text = order.plain()
+	_what_btn.disabled = true
+	Audio.play("ui_tap")
+
 
 ## ---------------------------------------------------------------- siparis
 
 func _new_order() -> void:
-	_customer = CUSTOMERS[randi() % CUSTOMERS.size()]
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	order = Order.make(rng)
+
 	fish_state = FishState.NONE
 	chip_state = ChipState.NONE
 	_cut = 0.0
 	_fish_timer = 0.0
 	_chip_timer = 0.0
+	_salt = 0.0
+	_vinegar = 0.0
 	_sauce = 0.0
+	_doodle = PackedVector2Array()
+	_chips_done = Order.Done.GOLDEN
 	_skimmer_loaded = false
 	_held = ""
+	_happy = 1.0
+	_happy_frozen = false
+	_asked = false
+	_what_btn.disabled = false
 	_serve_btn.visible = false
 	_selected = {}
 	_selected_fish = null
 
+	_customer_label.text = order.customer
+	_request_label.text = "\"%s\"" % order.request
+	_ticket.text = ""
+
 	if Game.satchel.is_empty():
-		_ticket.text = "%s — but the satchel is empty." % _customer
-		_msg.text = "Go and catch something first."
+		_msg.text = "Satchel is empty. Go and catch something."
 	else:
 		_selected = Game.satchel[0]
 		_selected_fish = Game.fish_by_id(StringName(_selected["id"]))
 		fish_state = FishState.WHOLE
-		_ticket.text = "%s — one %s & chips" % [
-			_customer, _selected_fish.display_name if _selected_fish else "fish"]
 		_msg.text = "Take the knife to the board."
 	_refresh_money()
 
@@ -244,6 +475,12 @@ func _process(delta: float) -> void:
 
 	for k in _flash.keys():
 		_flash[k] = maxf(0.0, _flash[k] - delta * 2.5)
+
+	# Tabaklama ani ve tarif karti aciklen musteri beklemez.
+	_happy_frozen = _recipe_panel.visible or (
+			fish_state == FishState.PLATED and chip_state == ChipState.PLATED)
+	if order != null and not _happy_frozen and fish_state != FishState.NONE:
+		_happy = maxf(0.0, _happy - delta / order.patience)
 
 	if fish_state == FishState.FRYING:
 		_fish_timer += delta
@@ -313,22 +550,39 @@ func _demo_drive(delta: float) -> void:
 			_carry_to("fillet", _z_well_fish.get_center(), _z_plate_fish.get_center(), 11, 0.5)
 		11: # cips -> tabak
 			_carry_to("skimmer", _z_well_chips.get_center(), _z_plate_chips.get_center(), 12, 0.5)
-		12: # sos
-			_finger = _z_sauce_home.get_center()
-			_pick_up(_finger)
-			_demo_step = 13
-			_demo_wait = 0.3
-		13:
-			_finger = _z_plate.get_center()
-			_drag(_finger)
-			if _sauce >= 0.9:
-				_drop(_finger)
-				_demo_step = 14
-				_demo_wait = 1.5
-		14:
+		12: # baharatlari siparise gore koy
+			_season_step()
+		15:
 			if _serve_btn.visible:
 				_serve()
-			_demo_step = 15
+			_demo_step = 16
+
+
+const DEMO_TARGET := [0.0, 0.38, 0.80]  ## yok / normal / bol
+
+
+## Pilot: siparişte ne isteniyorsa o kadar dokuyor.
+func _season_step() -> void:
+	var jobs := [
+		["salt", _z_salt_home, _salt, order.salt],
+		["vinegar", _z_vinegar_home, _vinegar, order.vinegar],
+		["sauce", _z_sauce_home, _sauce, order.sauce],
+	]
+	for job in jobs:
+		var want: float = DEMO_TARGET[int(job[3])]
+		var have: float = job[2]
+		if have < want - 0.01:
+			if _held != job[0]:
+				if _held != "":
+					_drop(_z_plate.get_center())
+				_finger = (job[1] as Rect2).get_center()
+				_pick_up(_finger)
+			_finger = _z_plate.get_center()
+			_drag(_finger)
+			return
+	if _held != "":
+		_drop(_z_plate.get_center())
+	_demo_step = 15
 
 
 func _carry_to(what: String, from: Vector2, to: Vector2, next: int,
@@ -399,8 +653,12 @@ func _pick_up(pos: Vector2) -> void:
 			# Yagdan cikariyoruz: cipsler artik kevgirde gorunsun.
 			_skimmer_loaded = true
 		_grab("skimmer", _z_skimmer_home.get_center())
-	elif _z_sauce_home.has_point(pos):
+	elif _z_sauce_home.grow(10).has_point(pos):
 		_grab("sauce", _z_sauce_home.get_center())
+	elif _z_salt_home.grow(10).has_point(pos):
+		_grab("salt", _z_salt_home.get_center())
+	elif _z_vinegar_home.grow(10).has_point(pos):
+		_grab("vinegar", _z_vinegar_home.get_center())
 	elif _z_board.has_point(pos) and fish_state in [
 			FishState.CUT, FishState.FLOURED, FishState.BATTERED]:
 		_grab("fillet", _z_board.get_center())
@@ -434,7 +692,8 @@ func _drag(pos: Vector2) -> void:
 			_last_cut = pos
 		var moved_px := pos.distance_to(_last_cut)
 		_last_cut = pos
-		_cut = minf(CUT_NEEDED, _cut + moved_px / CUT_LENGTH)
+		var need := CUT_LENGTH * (0.5 if Game.has_upgrade("honed_knife") else 1.0)
+		_cut = minf(CUT_NEEDED, _cut + moved_px / need)
 		Audio.play_varied("knife", -5.0, 0.14, 150)
 		if _cut >= CUT_NEEDED:
 			fish_state = FishState.CUT
@@ -442,9 +701,21 @@ func _drag(pos: Vector2) -> void:
 			Audio.haptic(45)
 			_flash["board"] = 1.0
 			_msg.text = "Two clean fillets. Flour them."
-	elif _held == "sauce" and _z_plate.has_point(pos) and _plate_has_food():
-		_sauce = minf(1.0, _sauce + 0.02)
-		Audio.play_varied("fry_drop", -16.0, 0.2, 120)
+	elif _z_plate.has_point(pos) and _plate_has_food():
+		match _held:
+			"sauce":
+				_sauce = minf(1.0, _sauce + 0.018)
+				# Sosla cizdigin sekil puani etkilemez — tamamen senin.
+				if _doodle.is_empty() or _doodle[_doodle.size() - 1].distance_to(pos) > 4.0:
+					if _doodle.size() < 140:
+						_doodle.append(pos)
+				Audio.play_varied("fry_drop", -16.0, 0.25, 110)
+			"salt":
+				_salt = minf(1.0, _salt + 0.022)
+				Audio.play_varied("ui_tap", -14.0, 0.3, 130)
+			"vinegar":
+				_vinegar = minf(1.0, _vinegar + 0.020)
+				Audio.play_varied("plop", -20.0, 1.5, 150)
 
 
 func _plate_has_food() -> bool:
@@ -466,7 +737,7 @@ func _drop(pos: Vector2) -> void:
 			_drop_skimmer(pos)
 		"fillet":
 			_drop_fillet(pos)
-		"sauce":
+		"sauce", "salt", "vinegar":
 			pass
 
 	_return_what = what
@@ -518,8 +789,9 @@ func _drop_skimmer(pos: Vector2) -> void:
 		return
 
 	# tabaga bosalt
-	if _z_plate.has_point(pos) and chip_state == ChipState.FRIED 			and _skimmer_loaded:
+	if _z_plate.has_point(pos) and _skimmer_loaded 			and chip_state in [ChipState.BLANCHED, ChipState.FRIED]:
 		chip_state = ChipState.PLATED
+		_chips_done = _chip_doneness()
 		_skimmer_loaded = false
 		Audio.play_varied("ui_tap", 1.0)
 		Audio.haptic(25)
@@ -565,29 +837,70 @@ func _drop_fillet(pos: Vector2) -> void:
 
 ## ---------------------------------------------------------------- servis
 
-func _quality() -> float:
-	var fish_q := 1.0 - clampf((_fish_timer - FISH_FRY) / BURN_AFTER, 0.0, 1.0) * 0.6
-	var chip_q := 1.0 - clampf((_chip_timer - CHIP_FRY_2) / BURN_AFTER, 0.0, 1.0) * 0.6
-	var sauce_q := 0.6 + 0.4 * _sauce
-	return clampf(0.40 * fish_q + 0.40 * chip_q + 0.20 * sauce_q, 0.0, 1.0)
+## Siseden ne kadar doktugumuzu yok / normal / bol olarak okur.
+func _level(amount: float) -> int:
+	if amount < 0.15:
+		return Order.Level.NONE
+	if amount < 0.62:
+		return Order.Level.NORMAL
+	return Order.Level.EXTRA
+
+
+## Cips tabaga konarken ne kadar kizarmisti.
+## Tek kizartmayla alirsan yumusak kalir; ikinciden sonra bekletirsen kararir.
+func _chip_doneness() -> int:
+	if chip_state == ChipState.BLANCHED:
+		return Order.Done.PALE
+	if _chip_timer - CHIP_FRY_2 > 6.0:
+		return Order.Done.DARK
+	return Order.Done.GOLDEN
 
 
 func _serve() -> void:
-	if _selected_fish == null:
+	if _selected_fish == null or order == null:
 		return
-	var q := _quality()
-	var raw_value := int(_selected["value"])
-	var dish := int(round(raw_value * DISH_MULTIPLIER))
-	var payout := int(round(dish * (QUALITY_FLOOR + (1.0 - QUALITY_FLOOR) * q)))
+
+	var res := order.check(_level(_salt), _level(_vinegar), _level(_sauce),
+			_chips_done)
+	var wrong := int(res["wrong"])
+
+	var base := float(int(_selected["value"])) * DISH_MULTIPLIER
+	# Zor siparis daha cok oder — titiz musteriyi memnun etmek is.
+	base *= 1.0 + 0.12 * order.fussiness()
 
 	Game.remove_from_satchel(_selected)
+
+	# Iki ve uzeri hata: iade. Referans oyundaki en agir ceza bu ve
+	# dogruluğu hizdan onemli kilan sey de bu.
+	if wrong >= 2:
+		Game.save_game()
+		Audio.play("catch_fail")
+		Audio.haptic(80)
+		print("[kit] IADE wrong=%d  %s" % [wrong, ", ".join(res["notes"])])
+		_msg.text = "Sent back. %s" % ", ".join(res["notes"])
+		_new_order()
+		return
+
+	var cook := 1.0 - clampf((_fish_timer - FISH_FRY) / BURN_AFTER, 0.0, 1.0) * 0.6
+	var accuracy := 1.0 - wrong * 0.40
+	var q := clampf(0.60 * accuracy + 0.40 * cook, 0.0, 1.0)
+	var pay := int(round(base * (QUALITY_FLOOR + (1.0 - QUALITY_FLOOR) * q)))
+	var tip := int(round(base * 0.35 * _happy))
+
 	Game.dishes_served += 1
-	Game.add_money(payout)
+	Game.add_money(pay + tip)
 	Game.save_game()
 	Audio.play("coin")
 	Audio.haptic(50)
 	_refresh_money()
-	_msg.text = "%s paid %d g." % [_customer, payout]
+
+	print("[kit] SERVIS pay=%d tip=%d wrong=%d happy=%.2f" % [pay, tip, wrong, _happy])
+	var line := "%s paid %d g" % [order.customer, pay]
+	if tip > 0:
+		line += " and left %d g tip" % tip
+	if wrong == 1:
+		line += " — %s" % res["notes"][0]
+	_msg.text = line
 	_new_order()
 
 
@@ -609,6 +922,7 @@ const OIL_COLD := Color("6f5626")
 
 func _draw() -> void:
 	_draw_background()
+	_draw_header()
 	_draw_shelf()
 	_draw_fryer()
 	_draw_board()
@@ -663,6 +977,26 @@ func _tiny(text: String, at: Vector2, col: Color) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
 
 
+## Musterinin sozleri karo duvarin uzerinde okunmaz; koyu serit sart.
+## Altinda sabir cubugu: sayac degil, keyfi.
+func _draw_header() -> void:
+	draw_rect(Rect2(0, 0, size.x, 100), Color(Palette.NIGHT0, 0.88))
+	draw_rect(Rect2(0, 100, size.x, 2), Color(Palette.WOOD2, 0.6))
+
+	if order == null:
+		return
+	var bar := Rect2(10, 95, size.x - 20, 3)
+	draw_rect(bar, Color(Palette.NIGHT1, 0.9))
+	var col: Color = Palette.GOOD
+	if _happy < 0.5:
+		col = Palette.GOLD
+	if _happy < 0.22:
+		col = Palette.BAD
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _happy, bar.size.y)), col)
+	if _happy_frozen:
+		_tiny("no rush", Vector2(size.x - 54, 93), Color(Palette.AQUA, 0.95))
+
+
 func _draw_shelf() -> void:
 	draw_rect(Rect2(0, _shelf.position.y - 6, size.x, _shelf.size.y + 10),
 			Color(Palette.NIGHT0, 0.55))
@@ -708,6 +1042,11 @@ func _draw_fryer() -> void:
 
 	var lab := Color(Palette.CREAM, 0.85)
 	_tiny("chips", _z_well_chips.position + Vector2(2, -4), lab)
+	if Game.has_upgrade("timer_bell") and chip_state == ChipState.FRIED:
+		var left := 6.0 - (_chip_timer - CHIP_FRY_2)
+		var txt := "golden %.0fs" % maxf(0.0, left) if left > 0.0 else "going dark"
+		_tiny(txt, _z_well_chips.position + Vector2(2, _z_well_chips.size.y + 11),
+				Color(Palette.GOOD if left > 0.0 else Palette.BAD, 0.95))
 	_tiny("fish", _z_well_fish.position + Vector2(2, -4), lab)
 
 
@@ -833,13 +1172,51 @@ func _draw_plate() -> void:
 	else:
 		_dashed(_z_plate_chips, Color(Palette.PLUM, 0.55))
 
-	if _sauce > 0.0:
-		var c := _z_plate.get_center()
-		var n := int(_sauce * 22)
-		for i in n:
-			var t := float(i) / 22.0
-			var p := c + Vector2(sin(t * 9.0) * 54.0, cos(t * 6.0) * 16.0)
-			draw_circle(p, 2.2, Palette.BAD)
+	# Sosla cizdigin sekil: puana etkisi yok, sadece senin.
+	if _doodle.size() >= 2:
+		draw_polyline(_doodle, Palette.BAD, 3.0)
+	elif _doodle.size() == 1:
+		draw_circle(_doodle[0], 2.5, Palette.BAD)
+
+	# tuz ve sirke izleri
+	if _salt > 0.02:
+		var rngs := RandomNumberGenerator.new()
+		rngs.seed = 99
+		var c2 := _z_plate.get_center()
+		for i in int(_salt * 40):
+			var p2 := c2 + Vector2(rngs.randf_range(-84, 84), rngs.randf_range(-22, 22))
+			draw_circle(p2, 1.0, Palette.WHITE)
+	if _vinegar > 0.02:
+		draw_rect(_z_plate.grow(-6), Color(Palette.MOSS2, _vinegar * 0.18))
+
+	# siseler yerinde
+	if _held != "salt":
+		_sprite("salt", _z_salt_home.get_center(), 1.4)
+	if _held != "vinegar":
+		_sprite("vinegar", _z_vinegar_home.get_center(), 1.3)
+
+	_draw_levels()
+
+
+## Her baharatin ne kadar gittigini uc nokta ile goster: yok / normal / bol.
+## Oyuncu "ne kadar koydum" diye tahmin etmek zorunda kalmasin.
+func _draw_levels() -> void:
+	var rows := [
+		["salt", _salt, _z_salt_home],
+		["vin", _vinegar, _z_vinegar_home],
+		["sauce", _sauce, _z_sauce_home],
+	]
+	for row in rows:
+		var amount: float = row[1]
+		var r: Rect2 = row[2]
+		var lvl := _level(amount)
+		for i in 3:
+			var at := Vector2(r.position.x + 2 + i * 7, r.end.y + 6)
+			var on := (lvl == Order.Level.NORMAL and i < 2) 					or (lvl == Order.Level.EXTRA) 					or (lvl == Order.Level.NONE and false)
+			draw_circle(at, 2.5, Palette.GOLD if on else Color(Palette.PLUM, 0.7))
+		if Game.has_upgrade("measured"):
+			_tiny(Order.LEVEL_NAMES[lvl], Vector2(r.position.x - 2, r.end.y + 20),
+					Color(Palette.CREAM, 0.95))
 
 
 ## Tasidigin sey nereye gidebilir: kesikli cerceve soyler.
@@ -878,6 +1255,10 @@ func _draw_held() -> void:
 			_sprite("knife", at, 1.3)
 		"sauce":
 			_sprite("sauce", at, 1.3)
+		"salt":
+			_sprite("salt", at, 1.4)
+		"vinegar":
+			_sprite("vinegar", at, 1.3)
 		"skimmer":
 			_sprite("skimmer", at, 1.2)
 			if _skimmer_loaded:

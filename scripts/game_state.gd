@@ -18,6 +18,11 @@ var current_region: StringName = &"dede_golu"
 var time_band: int = FishData.TimeBand.EVENING
 var dishes_served: int = 0
 
+## Satin alinan mutfak yukseltmeleri. KURAL (oltayla ayni): yukseltme
+## sayi buyutmez, isi KOLAYLASTIRIR. Olcekli siseler daha cok para
+## kazandirmaz; ne kadar koydugunu gormeni saglar.
+var upgrades: Dictionary = {}
+
 ## Yakalanan ama henuz dukkanda kullanilmamis baliklar.
 ## Her kayit: { id, name, length_cm, stars, value, source }
 var satchel: Array[Dictionary] = []
@@ -152,6 +157,20 @@ func register_catch(fish: FishData, prize: float, perfect: bool) -> Dictionary:
 	return record
 
 
+func has_upgrade(id: String) -> bool:
+	return upgrades.get(id, false)
+
+
+func buy_upgrade(id: String, price: int) -> bool:
+	if has_upgrade(id) or money < price:
+		return false
+	money -= price
+	upgrades[id] = true
+	money_changed.emit(money)
+	save_game()
+	return true
+
+
 func remove_from_satchel(record: Dictionary) -> void:
 	var idx := satchel.find(record)
 	if idx >= 0:
@@ -192,6 +211,7 @@ func save_game() -> void:
 		"region": String(current_region),
 		"time_band": time_band,
 		"dishes_served": dishes_served,
+		"upgrades": upgrades,
 		"satchel": satchel,
 		"dex": dex_plain,
 	}
@@ -219,6 +239,9 @@ func load_game() -> void:
 	current_region = StringName(parsed.get("region", "dede_golu"))
 	time_band = int(parsed.get("time_band", FishData.TimeBand.EVENING))
 	dishes_served = int(parsed.get("dishes_served", 0))
+	upgrades.clear()
+	for k in parsed.get("upgrades", {}):
+		upgrades[k] = true
 	satchel.clear()
 	for r in parsed.get("satchel", []):
 		satchel.append(r as Dictionary)
@@ -232,6 +255,7 @@ func reset_save() -> void:
 	bait = 15
 	rod_level = 0
 	dishes_served = 0
+	upgrades.clear()
 	satchel.clear()
 	dex.clear()
 	save_game()

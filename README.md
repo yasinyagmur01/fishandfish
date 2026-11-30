@@ -463,7 +463,7 @@ mutluluğu düşürmüyor.
 **Enerji sistemi var** (günde 10, azami 120) — ve oyunun en çok
 eleştirilen yanı bu. Biz almayacağız, zaten istemiyorsun.
 
-### Bizim mutfağa ne alınacak
+### Bizim mutfağa ne alındı (ekipman bozulması hariç hepsi yapıldı)
 
 | alınacak | neden |
 |---|---|
@@ -473,17 +473,45 @@ eleştirilen yanı bu. Biz almayacağız, zaten istemiyorsun.
 | Tuz/sirke/sos oranları | Karar katmanı; sprite'lar hazır, bağlı değil |
 | Dedenin tarif kartı, serbest açılır | Deftere zaten sahibiz, oraya bağlanır |
 | **Tabaklama = sayacın durduğu ifade anı** | Latte art'ın karşılığı; oyunun imzası olabilir |
-| Ekipman aşınması ve tamiri | Dükkân parasına iş çıkarır |
 | Hassasiyeti kolaylaştıran yükseltmeler | "Kapı açar, sayı büyütmez" kuralına uyar |
 
 **Alınmayacak:** enerji sistemi, reklam, elmas.
 
+### Sipariş ve değerlendirme
+
+Sipariş müşterinin ağzından gelir ve **söylenmeyen şey normaldir** —
+yorumlama katmanı budur. Kafan karışırsa **"Ne?"** açık dökümü gösterir,
+küçük bir keyif bedeliyle.
+
+Dört değişken: **tuz · sirke · sos · cips kızarmışlığı.** Şişeyi tabağın
+üstünde basılı tutarak dökersin; üç nokta ne kadar gittiğini gösterir.
+Cipsi tek kızartmadan sonra alırsan yumuşak, ikinciden hemen sonra altın,
+geç alırsan koyu olur.
+
+**İki ve üzeri hata = iade**, balık gider, para yok. Bir hata sadece
+ödemeyi düşürür. Doğruluk hızdan önemli.
+
+**Bahşiş mutluluğa bağlı.** Mutluluk sayaç değil: müşteri beklerken azalır,
+ama **tabaklama anında ve tarif kartı açıkken durur** ("no rush" yazar).
+Sosla tabağa istediğini çizebilirsin — puana etkisi yok, tamamen senin.
+
+Zor sipariş daha çok öder (`fussiness` başına +%12).
+
+### Yükseltmeler
+
+Kural oltayla aynı: **sayı büyütmez, işi kolaylaştırır.**
+
+| yükseltme | fiyat | ne yapar |
+|---|---|---|
+| Honed knife | 90 g | Kesim yarı mesafede biter |
+| Measured bottles | 150 g | Ne kadar döktüğünü yazıyla gösterir |
+| Fryer timer | 220 g | Cipsin altın kaldığı pencereyi sayar |
+
 ### Henüz yapılmadı
 
 - Patatesi soyma ve doğrama (şu an kapta hazır duruyor)
-- Tuz ve sirke (sprite var, bağlı değil)
-- Mutfak ekipmanı yükseltmeleri
-- **Salon** — müşteriyi görmek, siparişi ağzından almak. Bilerek en sona.
+- Ekipman aşınması/tamiri — bilerek alınmadı
+- **Salon** — müşteriyi görmek. Bilerek en sona.
 
 ---
 
