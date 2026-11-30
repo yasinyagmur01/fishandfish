@@ -15,7 +15,10 @@ extends Control
 ## kitirlasin diye yuksek), balik una bulanir, sonra birali hamura batar.
 
 enum FishState { NONE, WHOLE, CUT, FLOURED, BATTERED, FRYING, FRIED, PLATED }
-enum ChipState { NONE, RAW, FRYING_1, BLANCHED, FRYING_2, FRIED, PLATED }
+## Patates de artik gercek bir is: kaptan al, tezgaha koy, SOY, DOGRA.
+## RAW = cubuklara ayrilmis, kizarmaya hazir (tezgahta ya da kevgirde).
+enum ChipState { NONE, WHOLE, PEELED, RAW, FRYING_1, BLANCHED, FRYING_2,
+		FRIED, PLATED }
 
 const CHIP_FRY_1 := 9.0    ## haslama
 const CHIP_FRY_2 := 7.0    ## kitirlastirma
@@ -24,6 +27,10 @@ const BURN_AFTER := 9.0    ## bu kadar fazladan beklerse kararmaya baslar
 const CUT_NEEDED := 1.0
 ## Baligi ayirmak icin parmagin kat etmesi gereken toplam yol (piksel).
 const CUT_LENGTH := 230.0
+## Patatesin kabugunu almak ve cubuklara ayirmak icin ayni olcu.
+## Soymak uzun ve monoton olmamali; dogramak bicak isi oldugu icin kisa.
+const PEEL_LENGTH := 190.0
+const CHOP_LENGTH := 150.0
 ## Yukseltmeler. Hicbiri daha cok para vermez; hepsi isi okunur kilar.
 const UPGRADES := [
 	{"id": "honed_knife", "name": "Honed knife", "price": 90,
@@ -54,6 +61,8 @@ var _selected: Dictionary = {}
 var _selected_fish: FishData
 
 var _cut := 0.0              ## 0-1, bicakla kesme ilerlemesi
+var _peel := 0.0             ## 0-1, patatesin kabugu
+var _chop := 0.0             ## 0-1, patatesin cubuklara ayrilmasi
 var _fish_timer := 0.0
 var _chip_timer := 0.0
 var _skimmer_loaded := false ## kevgirde cips var mi
@@ -85,6 +94,7 @@ var _demo_step := 0
 var _demo_wait := 0.0
 var _demo_t := 0.0
 var _panel_shot := false
+var _shots_taken := {}
 
 var _held := ""              ## "", "knife", "fillet", "skimmer", "sauce"
 var _finger := Vector2.ZERO
@@ -104,6 +114,12 @@ var _z_fryer := Rect2()
 var _z_well_chips := Rect2()
 var _z_well_fish := Rect2()
 var _z_board := Rect2()
+## Tezgah ikiye bolundu: solda balik, sagda patates. Ikisi de bastan
+## orada duruyor, yani sirayi oyuncu seciyor. Cips 16 saniye kizariyor,
+## balik 11; once patatese girmek dogru hamle ama kimse soylemiyor.
+var _z_board_fish := Rect2()
+var _z_board_spud := Rect2()
+var _z_peeler_home := Rect2()
 var _z_knife_home := Rect2()
 var _z_skimmer_home := Rect2()
 var _z_potato := Rect2()
@@ -164,7 +180,8 @@ func _stock_for_demo() -> void:
 
 func _load_sprites() -> void:
 	for n in ["knife", "skimmer", "flour_tray", "batter_bowl", "plate",
-			"sauce", "salt", "vinegar", "potato", "chips", "fillet"]:
+			"sauce", "salt", "vinegar", "potato", "potato_peeled", "peeler",
+			"chips", "fillet"]:
 		var path := "res://assets/sprites/kitchen/%s.png" % n
 		if ResourceLoader.exists(path):
 			_spr[n] = load(path)
@@ -265,14 +282,18 @@ func _layout() -> void:
 	_upgrade_btn.size = Vector2(56, 24)
 
 	# --- raf
+	# Alet sayisi altiya cikti; raf tasarim genisligine (360) gore
+	# olceklenerek bolunuyor, yoksa dar ekranda ust uste biniyorlar.
+	var sx := w / 360.0
 	var shelf_y := 104.0
 	var shelf_h := 54.0
 	_shelf = Rect2(0, shelf_y, w, shelf_h)
-	_z_flour = Rect2(8, shelf_y + 10, 74, 40)
-	_z_batter = Rect2(88, shelf_y + 8, 74, 44)
-	_z_potato = Rect2(168, shelf_y + 10, 58, 40)
-	_z_knife_home = Rect2(232, shelf_y + 16, 62, 24)
-	_z_skimmer_home = Rect2(298, shelf_y + 12, 56, 30)
+	_z_flour = Rect2(6 * sx, shelf_y + 10, 64 * sx, 40)
+	_z_batter = Rect2(74 * sx, shelf_y + 8, 64 * sx, 44)
+	_z_potato = Rect2(142 * sx, shelf_y + 10, 52 * sx, 40)
+	_z_peeler_home = Rect2(202 * sx, shelf_y + 16, 46 * sx, 24)
+	_z_knife_home = Rect2(252 * sx, shelf_y + 16, 52 * sx, 24)
+	_z_skimmer_home = Rect2(308 * sx, shelf_y + 12, 46 * sx, 30)
 
 	# --- fritoz
 	var fry_y := shelf_y + shelf_h + 14.0
@@ -286,6 +307,10 @@ func _layout() -> void:
 	var board_y := _z_fryer.end.y + 14.0
 	var board_h := maxf(94.0, h * 0.145)
 	_z_board = Rect2(16, board_y, w - 32, board_h)
+	var split := _z_board.size.x * 0.58
+	_z_board_fish = Rect2(_z_board.position.x, board_y, split, board_h)
+	_z_board_spud = Rect2(_z_board.position.x + split, board_y,
+			_z_board.size.x - split, board_h)
 
 	# --- tabak ve yanindaki baharat sutunu
 	# Tabak kalan bosluga gore buyur: uzun ekranda ortada kocaman bos
@@ -352,11 +377,14 @@ func _build_recipe_panel() -> void:
 4. Into the oil. Lift it out when it's golden.
 
 CHIPS
-1. Skimmer into the spuds.
-2. Into the oil — first fry, low, just to soften.
-3. Lift it out, lower it back in — second fry, this is the one
+1. Carry a spud from the bin to the right of the board.
+2. Peeler along it until the skin is off.
+3. Knife across it until it falls into chips.
+4. Skimmer onto the board to scoop them, then into the oil —
+   first fry, low, just to soften.
+5. Lift it out, lower it back in — second fry, this is the one
    that crisps them.
-4. Lift out soft for pale chips, late for crispy.
+6. Lift out soft for pale chips, late for crispy.
 
 FINISH
 Salt, vinegar, sauce on the plate. Hold the bottle to pour.
@@ -465,6 +493,8 @@ func _new_order() -> void:
 	fish_state = FishState.NONE
 	chip_state = ChipState.NONE
 	_cut = 0.0
+	_peel = 0.0
+	_chop = 0.0
 	_fish_timer = 0.0
 	_chip_timer = 0.0
 	_salt = 0.0
@@ -574,43 +604,79 @@ func _demo_drive(delta: float) -> void:
 			_finger = _z_knife_home.get_center()
 			_pick_up(_finger)
 			_demo_step = 1
-			_demo_wait = 0.4
+			_demo_wait = 0.3
 		1:
-			var c := _z_board.get_center()
-			_finger = c + Vector2(sin(_demo_t * 11.0) * 70.0, 0)
-			_drag(_finger)
+			_swipe(_z_board_fish.get_center(), 70.0)
 			if fish_state == FishState.CUT:
 				_drop(_finger)
 				_demo_step = 2
-				_demo_wait = 0.6
+				_demo_wait = 0.4
 		2:  # fileto -> un
-			_carry_to("fillet", _z_board.get_center(), _z_flour.get_center(), 3, 0.5)
+			_carry_to("fillet", _z_board_fish.get_center(), _z_flour.get_center(), 3, 0.4)
 		3:  # fileto -> hamur
-			_carry_to("fillet", _z_board.get_center(), _z_batter.get_center(), 4, 0.5)
+			_carry_to("fillet", _z_board_fish.get_center(), _z_batter.get_center(), 4, 0.4)
 		4:  # fileto -> yag
-			_carry_to("fillet", _z_board.get_center(), _z_well_fish.get_center(), 5, 0.6)
-		5:  # kevgir -> patates
-			_carry_to("skimmer", _z_skimmer_home.get_center(), _z_potato.get_center(), 6, 0.5)
-		6:  # kevgir -> ilk kizartma
-			_carry_to("skimmer", _z_skimmer_home.get_center(), _z_well_chips.get_center(), 7, 0.4)
-		7:  # haslama bitsin
-			if chip_state == ChipState.BLANCHED:
+			_carry_to("fillet", _z_board_fish.get_center(), _z_well_fish.get_center(), 5, 0.5)
+		5:  # patatesi kaptan tezgaha getir
+			_carry_to("potato", _z_potato.get_center(), _z_board_spud.get_center(), 6, 0.4)
+		6:  # soyacakla kabugunu al
+			if _peel > 0.45:
+				_demo_shot("peeling")
+			if _held != "peeler":
+				_finger = _z_peeler_home.get_center()
+				_pick_up(_finger)
+			_swipe(_z_board_spud.get_center(), 44.0)
+			if chip_state == ChipState.PEELED:
+				_drop(_finger)
+				_demo_step = 7
+				_demo_wait = 0.4
+		7:  # bicakla cubuklara ayir
+			if _chop > 0.45:
+				_demo_shot("chopping")
+			if _held != "knife":
+				_finger = _z_knife_home.get_center()
+				_pick_up(_finger)
+			_swipe(_z_board_spud.get_center(), 44.0)
+			if chip_state == ChipState.RAW:
+				_drop(_finger)
 				_demo_step = 8
-		8:  # YAGDAN CIKAR ve geri daldir — oyuncunun yapacagi hareket
-			_carry_to("skimmer", _z_well_chips.get_center(), _z_well_chips.get_center(), 9, 0.4)
-		9:
+				_demo_wait = 0.4
+		8:  # kevgirle tezgahtan al
+			_carry_to("skimmer", _z_skimmer_home.get_center(), _z_board_spud.get_center(), 9, 0.4)
+		9:  # ilk kizartma
+			_carry_to("skimmer", _z_skimmer_home.get_center(), _z_well_chips.get_center(), 10, 0.4)
+		10: # haslama bitsin
+			if chip_state == ChipState.BLANCHED:
+				_demo_step = 11
+		11: # YAGDAN CIKAR ve geri daldir — oyuncunun yapacagi hareket
+			_carry_to("skimmer", _z_well_chips.get_center(), _z_well_chips.get_center(), 12, 0.4)
+		12:
 			if chip_state == ChipState.FRIED and fish_state == FishState.FRIED:
-				_demo_step = 10
-		10: # balik -> tabak
-			_carry_to("fillet", _z_well_fish.get_center(), _z_plate_fish.get_center(), 11, 0.5)
-		11: # cips -> tabak
-			_carry_to("skimmer", _z_well_chips.get_center(), _z_plate_chips.get_center(), 12, 0.5)
-		12: # baharatlari siparise gore koy
+				_demo_step = 13
+		13: # balik -> tabak
+			_carry_to("fillet", _z_well_fish.get_center(), _z_plate_fish.get_center(), 14, 0.5)
+		14: # cips -> tabak
+			_carry_to("skimmer", _z_well_chips.get_center(), _z_plate_chips.get_center(), 15, 0.5)
+		15: # baharatlari siparise gore koy
 			_season_step()
-		15:
+		16:
 			if _serve_btn.visible:
 				_serve()
-			_demo_step = 16
+			_demo_step = 17
+
+
+## Ayni kareyi bir kez yazar.
+func _demo_shot(tag: String) -> void:
+	if _shots_taken.has(tag):
+		return
+	_shots_taken[tag] = true
+	Game.shot(tag)
+
+
+## Pilotun parmagi: verilen noktanin etrafinda ileri geri suruyor.
+func _swipe(centre: Vector2, amplitude: float) -> void:
+	_finger = centre + Vector2(sin(_demo_t * 11.0) * amplitude, 0.0)
+	_drag(_finger)
 
 
 const DEMO_TARGET := [0.0, 0.38, 0.80]  ## yok / normal / bol
@@ -637,7 +703,7 @@ func _season_step() -> void:
 			return
 	if _held != "":
 		_drop(_z_plate.get_center())
-	_demo_step = 15
+	_demo_step = 16
 
 
 func _carry_to(what: String, from: Vector2, to: Vector2, next: int,
@@ -703,6 +769,10 @@ func _pick_up(pos: Vector2) -> void:
 		return
 	if _z_knife_home.has_point(pos):
 		_grab("knife", _z_knife_home.get_center())
+	elif _z_peeler_home.grow(3).has_point(pos):
+		_grab("peeler", _z_peeler_home.get_center())
+	elif _z_potato.grow(3).has_point(pos) and chip_state == ChipState.NONE:
+		_grab("potato", _z_potato.get_center())
 	elif _z_skimmer_home.has_point(pos) or _skimmer_over(pos):
 		if _skimmer_over(pos):
 			# Yagdan cikariyoruz: cipsler artik kevgirde gorunsun.
@@ -714,9 +784,9 @@ func _pick_up(pos: Vector2) -> void:
 		_grab("salt", _z_salt_home.get_center())
 	elif _z_vinegar_home.grow(10).has_point(pos):
 		_grab("vinegar", _z_vinegar_home.get_center())
-	elif _z_board.has_point(pos) and fish_state in [
+	elif _z_board_fish.has_point(pos) and fish_state in [
 			FishState.CUT, FishState.FLOURED, FishState.BATTERED]:
-		_grab("fillet", _z_board.get_center())
+		_grab("fillet", _z_board_fish.get_center())
 	elif _z_well_fish.grow(12).has_point(pos) and fish_state == FishState.FRIED:
 		_grab("fillet", _z_well_fish.get_center())
 	else:
@@ -739,16 +809,27 @@ func _grab(what: String, from: Vector2) -> void:
 	Audio.haptic(18)
 
 
-func _drag(pos: Vector2) -> void:
-	if _held == "knife" and _z_board.has_point(pos) and fish_state == FishState.WHOLE:
-		# Kesme parmagin KAT ETTIGI YOLA bagli, olay sayisina degil:
-		# hizli ya da yavas cekmen fark etmesin, mesafe onemli olsun.
-		if _last_cut == Vector2.ZERO:
-			_last_cut = pos
-		var moved_px := pos.distance_to(_last_cut)
+## Parmagin son olaydan beri kat ettigi yol. Kesmek, soymak ve
+## dogramak OLAY SAYISINA degil MESAFEYE bagli: hizli ya da yavas
+## cekmen fark etmesin.
+func _stroke(pos: Vector2) -> float:
+	if _last_cut == Vector2.ZERO:
 		_last_cut = pos
-		var need := CUT_LENGTH * (0.5 if Game.has_upgrade("honed_knife") else 1.0)
-		_cut = minf(CUT_NEEDED, _cut + moved_px / need)
+	var moved := pos.distance_to(_last_cut)
+	_last_cut = pos
+	return moved
+
+
+func _knife_need() -> float:
+	return 0.5 if Game.has_upgrade("honed_knife") else 1.0
+
+
+func _drag(pos: Vector2) -> void:
+	var on_fish := _z_board_fish.has_point(pos)
+	var on_spud := _z_board_spud.has_point(pos)
+
+	if _held == "knife" and on_fish and fish_state == FishState.WHOLE:
+		_cut = minf(CUT_NEEDED, _cut + _stroke(pos) / (CUT_LENGTH * _knife_need()))
 		Audio.play_varied("knife", -5.0, 0.14, 150)
 		if _cut >= CUT_NEEDED:
 			fish_state = FishState.CUT
@@ -756,7 +837,32 @@ func _drag(pos: Vector2) -> void:
 			Audio.haptic(45)
 			_flash["board"] = 1.0
 			_msg.text = "Two clean fillets. Flour them."
-	elif _z_plate.has_point(pos) and _plate_has_food():
+		return
+
+	if _held == "peeler" and on_spud and chip_state == ChipState.WHOLE:
+		_peel = minf(1.0, _peel + _stroke(pos) / PEEL_LENGTH)
+		# Soyma sesi bicaktan tiz ve kisik: ayni ses, baska el.
+		Audio.play_varied("knife", -11.0, 0.2, 110)
+		if _peel >= 1.0:
+			chip_state = ChipState.PEELED
+			Audio.play("knife_done", -5.0)
+			Audio.haptic(35)
+			_flash["board"] = 1.0
+			_msg.text = "Skin off. Now chop it."
+		return
+
+	if _held == "knife" and on_spud and chip_state == ChipState.PEELED:
+		_chop = minf(1.0, _chop + _stroke(pos) / (CHOP_LENGTH * _knife_need()))
+		Audio.play_varied("knife", -4.0, 0.14, 130)
+		if _chop >= 1.0:
+			chip_state = ChipState.RAW
+			Audio.play("knife_done", -1.0)
+			Audio.haptic(45)
+			_flash["board"] = 1.0
+			_msg.text = "Chips. Skimmer them into the oil."
+		return
+
+	if _z_plate.has_point(pos) and _plate_has_food():
 		match _held:
 			"sauce":
 				_sauce = minf(1.0, _sauce + 0.018)
@@ -786,8 +892,10 @@ func _drop(pos: Vector2) -> void:
 	_held = ""
 
 	match what:
-		"knife":
-			pass  # bicak her zaman yerine doner
+		"knife", "peeler":
+			pass  # alet her zaman yerine doner
+		"potato":
+			_drop_potato(pos)
 		"skimmer":
 			_drop_skimmer(pos)
 		"fillet":
@@ -808,13 +916,28 @@ func _drop(pos: Vector2) -> void:
 ## Onceki surumde yagdan cikarinca kevgir dolu kaliyor ama geri birakinca
 ## "zaten elinde" deyip ikinci kizartmayi baslatmiyordu: cips sonsuza kadar
 ## yagda kaliyordu.
+## Patatesi tezgaha koymak. Kaptan alip buraya getirmek, patatesin de
+## bir is oldugunu soyleyen ilk hareket.
+func _drop_potato(pos: Vector2) -> void:
+	if _z_board_spud.grow(12).has_point(pos) and chip_state == ChipState.NONE:
+		chip_state = ChipState.WHOLE
+		_peel = 0.0
+		_chop = 0.0
+		Audio.play_varied("ui_tap", -2.0)
+		Audio.haptic(20)
+		_flash["board"] = 1.0
+		_msg.text = "Peeler first, then the knife."
+	else:
+		_msg.text = "On the board, next to the fish."
+
+
 func _drop_skimmer(pos: Vector2) -> void:
-	# patates kabindan cig cips al
-	if _z_potato.grow(12).has_point(pos) and chip_state == ChipState.NONE:
-		chip_state = ChipState.RAW
+	# tezgahtan dogranmis cipsleri al
+	var on_spud := _z_board_spud.grow(12).has_point(pos)
+	if on_spud and chip_state == ChipState.RAW and not _skimmer_loaded:
 		_skimmer_loaded = true
 		Audio.play_varied("ui_tap")
-		_msg.text = "Raw chips. First fry — low, just to soften them."
+		_msg.text = "First fry — low, just to soften them."
 		return
 
 	# yaga indir
@@ -844,7 +967,8 @@ func _drop_skimmer(pos: Vector2) -> void:
 		return
 
 	# tabaga bosalt
-	if _z_plate.has_point(pos) and _skimmer_loaded 			and chip_state in [ChipState.BLANCHED, ChipState.FRIED]:
+	if _z_plate.has_point(pos) and _skimmer_loaded \
+			and chip_state in [ChipState.BLANCHED, ChipState.FRIED]:
 		chip_state = ChipState.PLATED
 		_chips_done = _chip_doneness()
 		_skimmer_loaded = false
@@ -1106,16 +1230,23 @@ func _draw_shelf() -> void:
 		_dashed(_z_batter, Color(Palette.GOOD, _glow("batter")))
 
 	_panel(_z_potato, Palette.WOOD1)
-	_sprite("potato", _z_potato.get_center() + Vector2(-11, 0), 1.15)
-	_sprite("potato", _z_potato.get_center() + Vector2(9, 4), 1.15)
+	if _held != "potato":
+		_sprite("potato", _z_potato.get_center() + Vector2(-9, 0), 1.1)
+	_sprite("potato", _z_potato.get_center() + Vector2(8, 4), 1.1)
+	if _glow("spuds") > 0.0:
+		_dashed(_z_potato, Color(Palette.GOOD, _glow("spuds")))
 
+	if _held != "peeler":
+		_sprite("peeler", _z_peeler_home.get_center(), 1.35)
 	if _held != "knife":
-		_sprite("knife", _z_knife_home.get_center(), 1.55)
+		_sprite("knife", _z_knife_home.get_center(), 1.5)
 
 	var lab := Color(Palette.MAUVE, 0.95)
 	_tiny("flour", Vector2(_z_flour.position.x, _z_flour.end.y + 10), lab)
 	_tiny("batter", Vector2(_z_batter.position.x, _z_batter.end.y + 10), lab)
 	_tiny("spuds", Vector2(_z_potato.position.x, _z_potato.end.y + 10), lab)
+	_tiny("peeler", Vector2(_z_peeler_home.position.x,
+			_z_peeler_home.end.y + 16), lab)
 	if _held != "skimmer":
 		_sprite("skimmer", _z_skimmer_home.get_center(), 1.3)
 
@@ -1215,24 +1346,90 @@ func _draw_board() -> void:
 		draw_rect(Rect2(_z_board.position.x + 4, y, _z_board.size.x - 8, 1),
 				Color(Palette.WOOD0, 0.20))
 		y += 10
+	# Iki isin arasindaki cizgi: tezgahin solu balik, sagi patates.
+	draw_rect(Rect2(_z_board_spud.position.x - 1, _z_board.position.y + 6,
+			2, _z_board.size.y - 12), Color(Palette.WOOD0, 0.45))
 	if _glow("board") > 0.0:
 		draw_rect(_z_board, Color(Palette.GOOD, _glow("board") * 0.25))
 
-	var c := _z_board.get_center()
+	_draw_board_fish()
+	_draw_board_spud()
+
+
+func _draw_board_fish() -> void:
+	var c := _z_board_fish.get_center()
 	match fish_state:
 		FishState.WHOLE:
 			if _selected_fish != null and _selected_fish.sprite != null:
-				var sz: Vector2 = _selected_fish.sprite.get_size() * 3.6
+				var sz: Vector2 = _selected_fish.sprite.get_size() * 2.4
 				draw_texture_rect(_selected_fish.sprite,
 						Rect2(c - sz * 0.5, sz), false)
 			_draw_cut_guide(c)
 		FishState.CUT, FishState.FLOURED, FishState.BATTERED:
-			_draw_fillets(c, 2.8, _fish_colour())
+			_draw_fillets(c, 2.0, _fish_colour())
 		FishState.NONE:
-			_tiny("nothing to prep", c - Vector2(40, 0),
-					Color(Palette.MAUVE, 0.9))
+			_tiny("no fish", c - Vector2(18, 0), Color(Palette.MAUVE, 0.9))
 		_:
 			pass
+
+
+## Patatesin uc hali tezgahta GORUNUR: kabuklu, soyulmus, dogranmis.
+## Referanstan alinan ders buydu — hicbir asama gizlenmesin.
+func _draw_board_spud() -> void:
+	var c := _z_board_spud.get_center()
+	match chip_state:
+		ChipState.NONE:
+			_tiny("spud here", c - Vector2(24, 0), Color(Palette.MAUVE, 0.75))
+		ChipState.WHOLE:
+			_draw_peeling(c)
+		ChipState.PEELED:
+			_sprite("potato_peeled", c, 2.2)
+			_draw_chop_guide(c)
+		ChipState.RAW:
+			if not _skimmer_loaded:
+				_sprite("chips", c, 1.5, FLOURED_C)
+		_:
+			pass
+
+
+## Soyma: kabuk SOLDAN SAGA siyriliyor. Cizim tek bir silme, yani
+## oyuncu parmagini her gezdirdiginde kabugun geri cekildigini gorur.
+func _draw_peeling(c: Vector2) -> void:
+	if not _spr.has("potato") or not _spr.has("potato_peeled"):
+		return
+	var tex: Texture2D = _spr["potato"]
+	var sz: Vector2 = tex.get_size() * 2.2
+	var at := Rect2(c - sz * 0.5, sz)
+	_sprite("potato_peeled", c, 2.2)
+	var keep := 1.0 - _peel
+	if keep > 0.0:
+		var src := Rect2(tex.get_size().x * _peel, 0.0,
+				tex.get_size().x * keep, tex.get_size().y)
+		var dst := Rect2(at.position.x + sz.x * _peel, at.position.y,
+				sz.x * keep, sz.y)
+		draw_texture_rect_region(tex, dst, src)
+	# siyrilan kabuklar tezgaha dusuyor
+	var n := int(_peel * 7.0)
+	for i in n:
+		var px := c.x - 26.0 + i * 8.0
+		var py := c.y + sz.y * 0.5 + 4.0 + (i % 2) * 4.0
+		draw_line(Vector2(px, py), Vector2(px + 6, py + 2),
+				Color(Palette.WOOD2, 0.85), 2.0)
+
+
+## Dograma: cizgiler once kilavuz, sonra gercek kesik.
+func _draw_chop_guide(c: Vector2) -> void:
+	var w := 52.0
+	var h := 20.0
+	for i in range(1, 6):
+		var x := c.x - w * 0.5 + w * i / 6.0
+		var done := float(i) / 6.0 <= _chop
+		var col: Color = Palette.NIGHT0 if done else Color(Palette.NIGHT0, 0.35)
+		draw_line(Vector2(x, c.y - h), Vector2(x, c.y + h), col,
+				2.0 if done else 1.0)
+	if _chop <= 0.0:
+		_tiny("knife across", Vector2(c.x - 30, c.y + h + 14),
+				Color(Palette.MAUVE, 0.8))
 
 
 ## Kesme cizgisi: nereden nereye cekecegini gosterir, ilerledikce dolar.
@@ -1327,16 +1524,24 @@ func _draw_targets() -> void:
 				_dashed(_z_well_fish, col)
 			elif fish_state == FishState.FRIED:
 				_dashed(_z_plate_fish, col)
-		"skimmer":
+		"potato":
 			if chip_state == ChipState.NONE:
-				_dashed(_z_potato, col)
-			elif chip_state in [ChipState.RAW, ChipState.BLANCHED]:
+				_dashed(_z_board_spud, col)
+		"peeler":
+			if chip_state == ChipState.WHOLE:
+				_dashed(_z_board_spud, col)
+		"skimmer":
+			if chip_state == ChipState.RAW and not _skimmer_loaded:
+				_dashed(_z_board_spud, col)
+			elif _skimmer_loaded and chip_state != ChipState.FRIED:
 				_dashed(_z_well_chips, col)
 			elif chip_state == ChipState.FRIED:
 				_dashed(_z_plate_chips, col)
 		"knife":
 			if fish_state == FishState.WHOLE:
-				_dashed(_z_board, col)
+				_dashed(_z_board_fish, col)
+			if chip_state == ChipState.PEELED:
+				_dashed(_z_board_spud, col)
 		"sauce":
 			if _plate_has_food():
 				_dashed(_z_plate, col)
@@ -1348,6 +1553,10 @@ func _draw_held() -> void:
 	match _held:
 		"knife":
 			_sprite("knife", at, 1.3)
+		"peeler":
+			_sprite("peeler", at, 1.3)
+		"potato":
+			_sprite("potato", at, 1.6)
 		"sauce":
 			_sprite("sauce", at, 1.3)
 		"salt":

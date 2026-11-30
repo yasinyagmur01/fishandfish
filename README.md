@@ -230,11 +230,11 @@ bırakırsan hiçbir balık tutulamaz hale gelir.
 **Kusursuz artık "hiç kaçırmadın" değil.** Dövüş 6+ saniye sürdüğü için
 çubuktan hiç çıkmamak ulaşılamaz bir şart oldu; ölçü örtüşme oranı.
 
-### Kesme hissi
+### Kesme / soyma / doğrama hissi
 
-`scripts/shop/kitchen.gd` → `CUT_LENGTH` (balığı ayırmak için parmağın kat
-etmesi gereken toplam piksel). Kesim **olay sayısına değil mesafeye**
-bağlı: hızlı ya da yavaş çekmen fark etmez.
+`scripts/shop/kitchen.gd` → `CUT_LENGTH`, `PEEL_LENGTH`, `CHOP_LENGTH`:
+her biri o işi bitirmek için parmağın kat etmesi gereken toplam piksel.
+Üçü de **olay sayısına değil mesafeye** bağlı.
 
 ### Balıkları değiştirmek
 
@@ -479,22 +479,46 @@ başparmak onu kapatmasın.
 ### Yerleşim (yukarıdan aşağı)
 
 ```
-HUD          altın, sipariş fişi
-RAF          un tepsisi · hamur kâsesi · patates · bıçak · kevgir
+HUD          altın, müşterinin lafı, mutluluk çubuğu, gün
+RAF          un · hamur · patates kabı · soyacak · bıçak · kevgir
 FRİTÖZ       iki hazne: chips | fish   (önde ve büyük)
-TAHTA        balık + kesim çizgisi
-TABAK        iki kesikli yuva + sos şişesi yanında
+TAHTA        solda BALIK · sağda PATATES   (ikisi de baştan orada)
+TABAK        iki kesikli yuva + tuz/sirke/sos şişeleri yanında
 ```
+
+**Tahta neden ikiye bölündü.** Balık ve patates aynı anda bekliyor; hangisine
+önce gireceğini oyuncu seçiyor. Cips 16 saniye kızarıyor, balık 11 — doğru
+hamle önce patatese girmek ama bunu kimse söylemiyor. Zaman baskısı sayaçtan
+değil, bu sıralama kararından geliyor.
 
 ### Tarif (gerçeğine uygun)
 
-**Balık:** bıçağı tahtaya sürükle → iki fileto → un → biralı hamur → yağ
-**Cips:** kevgiri patatese → yağa (**birinci kızartma, yumuşasın**) →
-çıkar → yağa (**ikinci kızartma, kıtırlasın**) → tabağa
-**Son:** sos şişesini tabağın üstünde basılı tut, servis et
+**Balık:** bıçağı tahtanın sol yarısına sürükle → iki fileto → un →
+biralı hamur → yağ → tabak
 
-Kesme parmağın **kat ettiği yola** bağlı (`CUT_LENGTH`), olay sayısına
-değil — hızlı ya da yavaş çekmen fark etmez.
+**Cips:** kaptan bir patates al → tahtanın sağ yarısına koy →
+**soyacakla** kabuğunu sıyır → **bıçakla** çubuklara ayır → kevgirle
+tezgâhtan al → yağa (**birinci kızartma, yumuşasın**) → çıkar → yağa
+(**ikinci kızartma, kıtırlasın**) → tabağa
+
+**Son:** tuz/sirke/sos şişesini tabağın üstünde basılı tut, servis et
+
+Üç el işi de parmağın **kat ettiği yola** bağlı, olay sayısına değil —
+hızlı ya da yavaş çekmen fark etmez:
+
+| sabit | değer | ne |
+|---|---|---|
+| `CUT_LENGTH` | 230 | balığı iki filetoya ayırmak |
+| `PEEL_LENGTH` | 190 | patatesin kabuğu |
+| `CHOP_LENGTH` | 150 | patatesi çubuklara ayırmak |
+
+`honed_knife` yükseltmesi kesmeyi **ve doğramayı** yarıya indirir;
+soymayı etkilemez (o bıçak işi değil).
+
+**Patatesin üç hali tezgâhta görünür:** kabuklu, yarı soyulmuş (kabuk
+soldan sağa sıyrılıyor, sıyrılan parçalar tezgâha düşüyor), soyulmuş
+(üstünde kesim kılavuzu), doğranmış. Hiçbir aşama gizli değil — "parmağımı
+kaydırıyorum ama bir şey olduğunu görmüyorum" sorunu bu yüzden yok.
 
 ### Dev pilotu
 
@@ -590,7 +614,6 @@ Kural oltayla aynı: **sayı büyütmez, işi kolaylaştırır.**
 
 ### Henüz yapılmadı
 
-- Patatesi soyma ve doğrama (şu an kapta hazır duruyor)
 - Ekipman aşınması/tamiri — bilerek alınmadı
 - Servis içinde gün ilerlemesi (müşteri sırası görünmüyor, sadece sayaç)
 - **Salon** — müşteriyi görmek. Bilerek en sona.
@@ -601,13 +624,11 @@ Kural oltayla aynı: **sayı büyütmez, işi kolaylaştırır.**
 
 1. **Gerçek telefonda his ayarı.** Dövüşler uzadı (6-27 sn); parmakla
    oynanınca uzun mu geliyor, ölçülmesi gereken ilk şey bu.
-2. **Patatesi soyma ve doğrama** — şu an kapta hazır duruyor, mutfaktaki
-   tek sahte adım.
-3. **Misina gerginliği** — basılı tutmanın bir maliyeti olsun; aynı parmağa
+2. **Misina gerginliği** — basılı tutmanın bir maliyeti olsun; aynı parmağa
    ikinci karar ekler, mekaniğin ömrünü uzatır.
-4. Bar genişliğini zorluktan ayırmak (karar verildi, yarısı yapıldı)
-5. Pixel font + UI teması (butonlar şu an Godot varsayılanı)
-6. Hava durumu — gün döngüsü var, hava yok
-7. Kapanlar (kural yukarıda)
-8. İkinci bölge: nehir kenarı, dedenin istekleriyle açılır
-9. **Salon** — en sona
+3. Bar genişliğini zorluktan ayırmak (karar verildi, yarısı yapıldı)
+4. Pixel font + UI teması (butonlar şu an Godot varsayılanı)
+5. Hava durumu — gün döngüsü var, hava yok
+6. Kapanlar (kural yukarıda)
+7. İkinci bölge: nehir kenarı, dedenin istekleriyle açılır
+8. **Salon** — en sona

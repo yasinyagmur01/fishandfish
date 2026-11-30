@@ -116,7 +116,10 @@ func play(sound: String, volume_db := 0.0, pitch := 1.0, cooldown := 0) -> void:
 ## mekanik hissetmesin diye.
 func play_varied(sound: String, volume_db := 0.0, spread := 0.08,
 		cooldown := 0) -> void:
-	play(sound, volume_db, randf_range(1.0 - spread, 1.0 + spread), cooldown)
+	# Genis spread degerlerinde alt sinir sifirin altina duser ve Godot
+	# sesi hic calmaz ("p_pitch_scale <= 0.0"). Tabanla.
+	var lo := maxf(0.05, 1.0 - spread)
+	play(sound, volume_db, randf_range(lo, 1.0 + spread), cooldown)
 
 
 ## Ortam sesini capraz gecisle degistirir.

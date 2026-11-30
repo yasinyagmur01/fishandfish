@@ -204,4 +204,23 @@ for x in range(5, 25, 4):                 # kas cizgileri
 c.outline()
 c.save("fillet")
 
+# ------------------------------------------------------------------ soyacak
+# Duz soyacak: saptan farkli olsun diye basi genis ve yarikli.
+c = Canvas(38, 16)
+c.rect(2, 4, 16, 11, P["steel1"])         # bas
+c.rect(4, 6, 14, 9, P["ink"])             # yarik
+c.rect(4, 6, 14, 6, P["steel2"])          # agiz parlamasi
+c.rect(16, 6, 20, 9, P["steel0"])         # boyun
+c.rect(20, 5, 35, 10, P["moss1"])         # sap — bicaktan RENKCE ayrilsin
+c.rect(22, 6, 33, 7, P["moss2"])
+c.outline()
+c.save("peeler")
+
+# --------------------------------------------------- soyulmus patates
+c = Canvas(26, 20)
+c.disc(13, 10, 9, P["cream"])
+c.disc(11, 8, 6, P["white"])
+c.outline()
+c.save("potato_peeled")
+
 print("bitti ->", OUT)
