@@ -55,6 +55,9 @@ Telefonun bildirim paneli açıksa dokunuşlar oyuna ulaşmaz; önce
 - **`project.godot` içinde `#` ile yorum yazma.** Godot config formatı `;`
   kullanıyor; `#` kendinden sonraki satırı da yutuyor ve ayar sessizce
   okunmuyor.
+- **Alt kenar Android'in gezinme bölgesi.** Butonları ekranın en altına
+  koyarsan dokunuş oyuna değil sisteme gider. `BOTTOM_SAFE` sabiti (42 px)
+  bu yüzden var.
 - **Titreşim izni** export ön ayarında açık olmalı (`permissions/vibrate`),
   yoksa `Audio.haptic()` telefonda sessizce hiçbir şey yapmaz.
 
@@ -350,56 +353,83 @@ Palet `scripts/palette.gd` içinde tek yerde.
 
 ---
 
-## Dükkân yeniden tasarımı (şartname — henüz yapılmadı)
+## Zorluk tasarımı (karar verildi, cilalama aşamasında uygulanacak)
 
-Mevcut dükkân eğlenceli değil: her şey dokunmakla oluyor, ortada görünür bir
-alet yok, balığın kesildiği görülmüyor. Oyuncu geri bildirimi net — sorun
-zamanlayıcıda değil, **elini kullanmıyor olmasında.**
+Oyuncu kararı, not edilsin:
 
-### Etkileşim modeli
+**Zorluğu belirleyen tek şey balığın Y eksenindeki hızı ve tahmin
+edilemezliği olmalı.** Barın genişliği zorluğun parçası değil — o
+**oltanın kalitesi**. Bölge mantığı da buradan geliyor:
 
-Dokun-seç değil, **tut-taşı-bırak**. Doğru aleti tutup doğru yere götürmek.
-Yanlış alet işe yaramaz. Her adımda ne yaptığın ekranda görünür.
+```
+düşük olta  → düşük zorluklu bölge   → balık tutmak yine de eğlenceli
+olta yükselt → aynı bölge kolaylaşır  → bölge biter
+yeni bölge   → balıklar sertleşir     → olta avantajı sıfırlanır,
+                                        meydan okuma geri gelir
+```
 
-### Gerçek tarif (adımlar buna uyacak)
+Yani olta **sayı büyütmez, kapı açar** kuralı korunuyor; bar genişliği de
+o kapının anahtarı oluyor.
 
-**Cips — iki kez kızartma:**
-1. Patatesi soy
-2. Çubuk şeklinde kes
-3. Durula
-4. **Birinci kızartma:** düşük ısı, yumuşayana kadar (haşlama)
-5. Dinlendir
-6. **İkinci kızartma:** yüksek ısı, altın rengi ve kıtır olana kadar
+**Ayrıca:** hiçbir balık belirli bir sürenin altında tutulmamalı. Şu an
+bazı kolay balıklar ~1 saniyede bitiyor, ekranın açılmasıyla kapanması bir
+oluyor; bu ödül hissini yok ediyor. Minimum dövüş süresi (≈2.5 sn) gerekli
+— `START_PROGRESS` düşürülerek ya da dolum hızına tavan koyarak.
 
-**Balık:**
-1. Pulla / derisini yüz (türe göre — bu kısım zaten var)
-2. Karnını aç, fileto çıkar
-3. Kurula
-4. **Una bula**
-5. **Biralı hamura batır** (karbonasyon hamuru hafif yapar)
-6. ~180°C yağda kızart
+---
 
-**Servis:** tuz, malt sirkesi, tartar sosu, ezme bezelye, limon.
-Cipsleri balık kızarırken sıcak tut.
+## Mutfak
 
-### Tabaklama
+Tasarım referansı: TapBlaze'in **Good Coffee, Great Coffee** mutfağı.
+Oradan alınan dört kural:
 
-Sadece "tamam" tuşu değil. Sosu sıkmak, limonu koymak, tabağı düzenlemek.
-Sosla tabağa bir şey yazabilmek — müşteriyi etkilemese bile oyuncu için
-kişisel bir an. Sonunda müşterinin duygusal tepkisi, tatmin sesi, para sesi.
+1. **Tek ekran, menü yok.** Her şey aynı anda görünür.
+2. **Nesneler iri ve doğrudan tutulabilir.** İkon değil, eşya.
+3. **Boş yuvalar kesikli çerçeveyle** "buraya bir şey gelecek" der.
+4. **Yapılmakta olan iş tezgâhta durur**, gizlenmez.
 
-### Görsel olarak gerekenler
+### Etkileşim
 
-- Fritöz ve sepet: sepetin yağa indiği görülmeli
-- Bıçak: parmağı takip eden gerçek bir bıçak
-- Balığın hâli adım adım değişsin: bütün → pullu → karnı açık → fileto
-- Patates: bütün → soyulmuş → doğranmış → haşlanmış → kızarmış
-- Tabak, sos şişesi, tuzluk, sirke
+Dokun-seç yok. **Basılı tut → eşya parmağa yapışır → sürükle → bırak.**
+Boş yere bırakırsan eşya yerine döner. Taşıdığın şeyin gidebileceği yerler
+kesikli çerçeveyle parlar. Tutulan eşya parmağın **üstünde** çizilir ki
+başparmak onu kapatmasın.
 
-### Her adımda ses
+### Yerleşim (yukarıdan aşağı)
 
-Bıçak çekişi var ama yetmez: soyma, doğrama, una bulama, hamura batırma,
-yağa girme, tabağa koyma, sos sıkma. Her el hareketinin karşılığı olmalı.
+```
+HUD          altın, sipariş fişi
+RAF          un tepsisi · hamur kâsesi · patates · bıçak · kevgir
+FRİTÖZ       iki hazne: chips | fish   (önde ve büyük)
+TAHTA        balık + kesim çizgisi
+TABAK        iki kesikli yuva + sos şişesi yanında
+```
+
+### Tarif (gerçeğine uygun)
+
+**Balık:** bıçağı tahtaya sürükle → iki fileto → un → biralı hamur → yağ
+**Cips:** kevgiri patatese → yağa (**birinci kızartma, yumuşasın**) →
+çıkar → yağa (**ikinci kızartma, kıtırlasın**) → tabağa
+**Son:** sos şişesini tabağın üstünde basılı tut, servis et
+
+Kesme parmağın **kat ettiği yola** bağlı (`CUT_LENGTH`), olay sayısına
+değil — hızlı ya da yavaş çekmen fark etmez.
+
+### Dev pilotu
+
+```powershell
+& "$HOME\Godot\Godot_v4.7.2-stable_win64.exe" --path . res://scenes/kitchen.tscn ++ --demo
+```
+
+Tüm tarifi kendi kendine oynar. Gerçek dokunuş testinin yerini tutmaz ama
+mantığı ve her aşamanın görünüşünü doğrular.
+
+### Henüz yapılmadı
+
+- Patatesi soyma ve doğrama (şu an kapta hazır duruyor)
+- Tuz ve sirke (sprite var, bağlı değil)
+- Mutfak ekipmanı yükseltmeleri
+- **Salon** — müşteriyi görmek, siparişi ağzından almak. Bilerek en sona.
 
 ---
 

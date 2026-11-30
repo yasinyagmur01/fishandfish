@@ -13,6 +13,10 @@ enum State { IDLE, CHARGING, FLYING, WAITING, BITE, REELING, RESULT }
 ## Telefonlar 16:9'dan 20:9'a kadar degisiyor; mutlak piksel kullanirsak
 ## uzun ekranlarda her sey yanlis yere dusuyor.
 const DOCK_TOP_FRAC := 0.8375
+## Androidin gezinme cubugu ekranin en altinda duruyor; oraya konan
+## buton dokunusu oyuna degil sisteme gider. Alt kenardan bosluk sart.
+const BOTTOM_SAFE := 42.0
+
 
 var _rod_tip := Vector2(322, 524)
 var _dock_bob := Vector2(296, 512)
@@ -93,7 +97,7 @@ func _layout() -> void:
 	_reel.position = Vector2(size.x - 108.0, size.y * 0.21)
 	_reel.size = Vector2(94.0, size.y * 0.50)
 
-	_power.position = Vector2(40.0, size.y - 92.0)
+	_power.position = Vector2(40.0, size.y - 120.0)
 	_power.size = Vector2(size.x - 80.0, 16.0)
 
 	_msg.position = Vector2(20.0, size.y * 0.36)
@@ -240,7 +244,7 @@ func _build_hud() -> void:
 	var shop_btn := _bottom_button("To the shop", 92, 108)
 	shop_btn.pressed.connect(func():
 		Game.save_game()
-		get_tree().change_scene_to_file("res://scenes/shop.tscn"))
+		get_tree().change_scene_to_file("res://scenes/kitchen.tscn"))
 
 	var bait_btn := _bottom_button("+Bait", 206, 58)
 	bait_btn.pressed.connect(func():
@@ -263,8 +267,8 @@ func _bottom_button(label: String, x: float, w: float) -> Button:
 	b.anchor_bottom = 1.0
 	b.offset_left = x
 	b.offset_right = x + w
-	b.offset_top = -48.0
-	b.offset_bottom = -14.0
+	b.offset_top = -(BOTTOM_SAFE + 38.0)
+	b.offset_bottom = -BOTTOM_SAFE
 	add_child(b)
 	return b
 
