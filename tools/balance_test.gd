@@ -11,10 +11,12 @@ extends SceneTree
 ## Beklenen egri: zorluk arttikca yakalama orani duzgun dusmeli.
 ## Bir balik komsusundan ters duruyorsa, davranis zorlugu eziyordur.
 
-const TRIALS := 40
+const TRIALS := 30
 const DT := 1.0 / 60.0
-const MAX_STEPS := 3600  ## 60 saniye
-const ROD_SIZES := {"baslangic": 0.20, "gelismis": 0.28}
+const MAX_STEPS := 2400  ## 40 saniye
+const ROD_SIZES := {"baslangic": 0.30, "gelismis": 0.38}
+## Numune boyutlari: siradan av, orta, rekor.
+const PRIZES := {"kucuk": 0.15, "orta": 0.50, "iri": 0.85}
 
 const BEHAVIOUR_NAMES := ["duzgun", "karisik", "dipci", "yuzeyci", "firlayan"]
 
@@ -28,26 +30,26 @@ func _initialize() -> void:
 
 	for rod_name in ROD_SIZES:
 		var bar: float = ROD_SIZES[rod_name]
-		print("")
-		print("=== olta: %s (cubuk %.2f) ===" % [rod_name, bar])
-		print("%-15s %5s %-10s %8s %9s %8s" % [
-			"balik", "zorl", "davranis", "yakalama", "ort.sure", "ort.ortus"])
-		for f in fish:
-			var wins := 0
-			var time_sum := 0.0
-			var perf_sum := 0.0
-			for i in TRIALS:
-				var res := _simulate(f, bar)
-				perf_sum += float(res["perf"])
-				if bool(res["success"]):
-					wins += 1
-					time_sum += float(res["time"])
-			var rate := 100.0 * wins / float(TRIALS)
-			var avg_time := (time_sum / wins) if wins > 0 else 0.0
-			print("%-15s %5d %-10s %7.0f%% %8.1fs %8.2f" % [
-				f.display_name, f.difficulty,
-				BEHAVIOUR_NAMES[f.behaviour], rate, avg_time,
-				perf_sum / TRIALS])
+		for prize_name in PRIZES:
+			var prize: float = PRIZES[prize_name]
+			print("")
+			print("=== olta: %s (cubuk %.2f) | numune: %s (%.2f) ===" % [
+				rod_name, bar, prize_name, prize])
+			print("%-15s %5s %-10s %8s %9s" % [
+				"balik", "zorl", "davranis", "yakalama", "ort.sure"])
+			for f in fish:
+				var wins := 0
+				var time_sum := 0.0
+				for i in TRIALS:
+					var res := _simulate(f, bar, prize)
+					if bool(res["success"]):
+						wins += 1
+						time_sum += float(res["time"])
+				var rate := 100.0 * wins / float(TRIALS)
+				var avg_time := (time_sum / wins) if wins > 0 else 0.0
+				print("%-15s %5d %-10s %7.0f%% %8.1fs" % [
+					f.display_name, f.difficulty,
+					BEHAVIOUR_NAMES[f.behaviour], rate, avg_time])
 	quit()
 
 
@@ -67,15 +69,15 @@ func _load_fish() -> Array:
 	return out
 
 
-func _simulate(f: FishData, bar: float) -> Dictionary:
+func _simulate(f: FishData, bar: float, prize: float) -> Dictionary:
 	var reel := ReelMinigame.new()
 	reel.autopilot = true
 	var state := {"success": false, "perf": 0.0, "time": 0.0, "fired": false}
-	reel.finished.connect(func(ok: bool, perf: float):
+	reel.finished.connect(func(ok: bool, perf: float, _perfect: bool):
 		state["success"] = ok
 		state["perf"] = perf
 		state["fired"] = true)
-	reel.start(f, bar)
+	reel.start(f, bar, prize)
 
 	var steps := 0
 	while not state["fired"] and steps < MAX_STEPS:

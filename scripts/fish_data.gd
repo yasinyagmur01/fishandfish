@@ -55,18 +55,35 @@ enum Prep {
 @export var trap_weight: float = 0.0
 
 
-func roll_length(performance: float) -> float:
-	## Boy, sansin ve oyuncunun ne kadar iyi oynadiginin karisimi.
-	## Iyi oynamak daha buyuk balik getirir — rekor avini anlamli kilar.
-	var t := clampf(randf() * 0.5 + performance * 0.5, 0.0, 1.0)
-	return snappedf(lerpf(min_length_cm, max_length_cm, t), 0.1)
+## --- Numune (specimen) sistemi ---
+##
+## Stardew'de boy ve kalite TEK bir sayidan gelir (fishSize). Biz de oyle
+## yapiyoruz ve bir adim ileri goturuyoruz: ayni sayi dovusun ne kadar
+## surecegini ve ne kadar zor olacagini da belirliyor.
+##
+##   prize 0.0  -> kucuk, yildizsiz, kisa ve kolay dovus
+##   prize 1.0  -> rekor boy, 3 yildiz, uzun ve cetin dovus
+##
+## Boyu oyuncunun ne kadar iyi oynadigi BELIRLEMEZ — oltayi iyi sarmak
+## baligi buyutmez. Iyi oynamak yildiz kazandirir (bkz. perfect bonusu).
+
+func length_for(prize: float) -> float:
+	return snappedf(lerpf(min_length_cm, max_length_cm, clampf(prize, 0.0, 1.0)), 0.1)
 
 
-func stars_for(performance: float) -> int:
-	if performance >= 0.92: return 3
-	if performance >= 0.72: return 2
-	if performance >= 0.45: return 1
-	return 0
+## Stardew esikleri: 0.33 alti normal, 0.66 alti gumus, ustu altin.
+## "Perfect" (balik cubuktan hic cikmadi) bir kademe yukseltir.
+func stars_for(prize: float, perfect: bool) -> int:
+	var base := 0
+	if prize >= 0.66:
+		base = 2
+	elif prize >= 0.33:
+		base = 1
+	if perfect and base >= 1:
+		base += 1
+	elif perfect:
+		base = 1
+	return clampi(base, 0, 3)
 
 
 func value_for(length_cm: float, stars: int) -> int:

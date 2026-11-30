@@ -66,7 +66,7 @@ func show_catch(record: Dictionary, fish: FishData) -> void:
 	var star_text := ""
 	for i in 3:
 		star_text += "*" if i < stars else "-"
-	_detail_label.text = "%.1f cm   %s   %d TL" % [
+	_detail_label.text = "%.1f cm   %s   %d g" % [
 		float(record["length_cm"]), star_text, int(record["value"])]
 	_note_label.text = fish.grandpa_note if is_new else ""
 	_layout()

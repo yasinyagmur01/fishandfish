@@ -190,6 +190,26 @@ for (x, y) in solid:
         b[x, y] = P["night0"]
 bob.save(os.path.join(UI_DIR, "bobber.png"))
 
+# ----------------------------------------------------------- altin sikke
+coin = Image.new("RGBA", (9, 9), (0, 0, 0, 0))
+c = coin.load()
+GOLD_D = blend_hex = hx("a9733f")
+for y in range(9):
+    for x in range(9):
+        d = ((x - 4) / 4.2) ** 2 + ((y - 4) / 4.2) ** 2
+        if d <= 1.0:
+            c[x, y] = P["gold"] if d < 0.45 else hx("d9a44e")
+for y in range(9):
+    for x in range(9):
+        if c[x, y][3] == 0:
+            continue
+        if any(not (0 <= x + dx < 9 and 0 <= y + dy < 9) or coin.getpixel((x + dx, y + dy))[3] == 0
+               for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            c[x, y] = GOLD_D
+c[3, 2] = P["cream"]
+c[3, 3] = P["cream"]
+coin.save(os.path.join(UI_DIR, "coin.png"))
+
 # ------------------------------------------------------------- arka plan
 BW, BH = 360, 640
 HORIZON = 300

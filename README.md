@@ -350,6 +350,59 @@ Palet `scripts/palette.gd` içinde tek yerde.
 
 ---
 
+## Dükkân yeniden tasarımı (şartname — henüz yapılmadı)
+
+Mevcut dükkân eğlenceli değil: her şey dokunmakla oluyor, ortada görünür bir
+alet yok, balığın kesildiği görülmüyor. Oyuncu geri bildirimi net — sorun
+zamanlayıcıda değil, **elini kullanmıyor olmasında.**
+
+### Etkileşim modeli
+
+Dokun-seç değil, **tut-taşı-bırak**. Doğru aleti tutup doğru yere götürmek.
+Yanlış alet işe yaramaz. Her adımda ne yaptığın ekranda görünür.
+
+### Gerçek tarif (adımlar buna uyacak)
+
+**Cips — iki kez kızartma:**
+1. Patatesi soy
+2. Çubuk şeklinde kes
+3. Durula
+4. **Birinci kızartma:** düşük ısı, yumuşayana kadar (haşlama)
+5. Dinlendir
+6. **İkinci kızartma:** yüksek ısı, altın rengi ve kıtır olana kadar
+
+**Balık:**
+1. Pulla / derisini yüz (türe göre — bu kısım zaten var)
+2. Karnını aç, fileto çıkar
+3. Kurula
+4. **Una bula**
+5. **Biralı hamura batır** (karbonasyon hamuru hafif yapar)
+6. ~180°C yağda kızart
+
+**Servis:** tuz, malt sirkesi, tartar sosu, ezme bezelye, limon.
+Cipsleri balık kızarırken sıcak tut.
+
+### Tabaklama
+
+Sadece "tamam" tuşu değil. Sosu sıkmak, limonu koymak, tabağı düzenlemek.
+Sosla tabağa bir şey yazabilmek — müşteriyi etkilemese bile oyuncu için
+kişisel bir an. Sonunda müşterinin duygusal tepkisi, tatmin sesi, para sesi.
+
+### Görsel olarak gerekenler
+
+- Fritöz ve sepet: sepetin yağa indiği görülmeli
+- Bıçak: parmağı takip eden gerçek bir bıçak
+- Balığın hâli adım adım değişsin: bütün → pullu → karnı açık → fileto
+- Patates: bütün → soyulmuş → doğranmış → haşlanmış → kızarmış
+- Tabak, sos şişesi, tuzluk, sirke
+
+### Her adımda ses
+
+Bıçak çekişi var ama yetmez: soyma, doğrama, una bulama, hamura batırma,
+yağa girme, tabağa koyma, sos sıkma. Her el hareketinin karşılığı olmalı.
+
+---
+
 ## Sırada ne var
 
 1. **Gerçek telefonda his ayarı.** Makara ve temizleme sabitlerini parmakla

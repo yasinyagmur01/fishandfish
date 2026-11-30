@@ -287,7 +287,7 @@ func _new_order() -> void:
 
 
 func _refresh_header() -> void:
-	_money_label.text = "%d TL" % Game.money
+	_money_label.text = "%d g" % Game.money
 	_dishes_label.text = "served: %d" % Game.dishes_served
 
 
@@ -424,7 +424,7 @@ func _serve() -> void:
 	_raw_btn.visible = false
 	_prep.stop()
 
-	_result_title.text = "%d TL" % payout
+	_result_title.text = "%d g" % payout
 	_result_lines.text = "%s\n\nknife %s    chips %s    fry %s\n\n%s" % [
 		"%s & chips" % _selected_fish.display_name,
 		_grade(_prep_score), _grade(chips_q), _grade(fish_q),
@@ -464,6 +464,6 @@ func _sell_raw() -> void:
 	Game.remove_from_satchel(_selected)
 	Game.add_money(raw)
 	Game.save_game()
-	_msg.text = "Sold raw to the monger: %d TL. Cooking pays far more." % raw
+	_msg.text = "Sold raw to the monger: %d g. Cooking pays far more." % raw
 	_new_order()
 	_refresh_satchel()

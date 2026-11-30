@@ -26,6 +26,12 @@ var state: State = State.IDLE
 var _timer := 0.0
 var _hooked: FishData
 var _cast_power := 0.0
+var _prize := 0.0
+var _cast_from := Vector2.ZERO
+var _cast_to := Vector2.ZERO
+var _cast_t := 0.0
+var _splash_t := 0.0
+var _rod_wobble := 0.0
 var _bob_anim := 0.0
 var _demo_mode := false
 
@@ -81,7 +87,7 @@ func _ready() -> void:
 ## degisiminde yeniden hesaplanir.
 func _layout() -> void:
 	var dock_y := size.y * DOCK_TOP_FRAC
-	_rod_tip = Vector2(size.x * 0.90, dock_y - 10.0)
+	_rod_tip = Vector2(size.x * 0.90, dock_y - 10.0)  # _draw_rod gunceller
 	_dock_bob = Vector2(size.x * 0.82, dock_y - 26.0)
 
 	_reel.position = Vector2(size.x - 108.0, size.y * 0.21)
@@ -108,10 +114,92 @@ func _build_line_layer() -> void:
 	_line_layer.draw.connect(_draw_line)
 
 
+## Olta cubugu + misina + suya dusme halkasi.
+## Atisin "atis gibi" hissetmemesinin sebebi buranin bos olmasiydi:
+## ortada ne cubuk vardi, ne misina sarkiyordu, ne de su tepki veriyordu.
 func _draw_line() -> void:
-	if state in [State.IDLE, State.CHARGING]:
-		return
-	_line_layer.draw_line(_rod_tip, bobber.position, Palette.CREAM, 1.0)
+	_draw_rod()
+	if state not in [State.IDLE, State.CHARGING]:
+		_draw_fishing_line()
+	if _splash_t > 0.0:
+		_draw_splash()
+
+
+func _rod_grip() -> Vector2:
+	return Vector2(size.x * 0.96, size.y * 1.00)
+
+
+## Cubugun ucu duruma gore aci degistirir: atmadan once geri cekilir,
+## atista one savrulur, balik cekerken one dogru buklur ve titrer.
+func _rod_angle() -> float:
+	var base := -2.18
+	match state:
+		State.CHARGING:
+			base += 0.62 * _power.power      # geri yatar
+		State.FLYING:
+			base -= 0.30
+		State.WAITING, State.BITE:
+			base -= 0.10
+		State.REELING:
+			base -= 0.26 + sin(_bob_anim * 9.0) * 0.05 * (0.4 + _rod_wobble)
+	return base
+
+
+func _draw_rod() -> void:
+	var grip := _rod_grip()
+	var length := size.y * 0.40
+	var angle := _rod_angle()
+	var tip := grip + Vector2(cos(angle), sin(angle)) * length
+	_rod_tip = tip
+
+	# Buklum: duz cizgi yerine ikinci dereceden egri.
+	var bend := 0.0
+	if state == State.CHARGING:
+		bend = -16.0 * _power.power
+	elif state == State.REELING:
+		bend = 20.0 + 6.0 * sin(_bob_anim * 9.0)
+	elif state == State.FLYING:
+		bend = -10.0
+	var mid := grip.lerp(tip, 0.5)
+	var perp := (tip - grip).orthogonal().normalized()
+	var ctrl := mid + perp * bend
+
+	var pts := PackedVector2Array()
+	for i in 13:
+		var t := i / 12.0
+		pts.append(grip.lerp(ctrl, t).lerp(ctrl.lerp(tip, t), t))
+	# kalin diptem ince uca
+	for i in range(pts.size() - 1):
+		var w: float = lerpf(4.5, 1.4, float(i) / (pts.size() - 1))
+		_line_layer.draw_line(pts[i], pts[i + 1], Palette.WOOD0, w + 1.6)
+		_line_layer.draw_line(pts[i], pts[i + 1], Palette.WOOD2, w)
+
+
+func _draw_fishing_line() -> void:
+	var a := _rod_tip
+	var b := bobber.position
+	# Misina sarksin — gergin bir cizgi cansiz gorunuyor.
+	var sag := 10.0
+	if state == State.REELING:
+		sag = 3.0
+	var pts := PackedVector2Array()
+	for i in 11:
+		var t := i / 10.0
+		var p := a.lerp(b, t)
+		p.y += sin(t * PI) * sag
+		pts.append(p)
+	_line_layer.draw_polyline(pts, Color(Palette.CREAM, 0.75), 1.0)
+
+
+func _draw_splash() -> void:
+	var c := bobber.position + Vector2(0, 2)
+	var grow := 1.0 - _splash_t
+	for ring in 2:
+		var r := (6.0 + ring * 7.0) + grow * (16.0 + ring * 10.0)
+		var a := _splash_t * (0.55 - ring * 0.18)
+		if a <= 0.0:
+			continue
+		_line_layer.draw_arc(c, r, 0.0, TAU, 20, Color(Palette.AQUA, a), 1.5)
 
 
 func _make_label(fsize: int, col: Color, pos: Vector2, w: float,
@@ -209,7 +297,7 @@ func _build_widgets() -> void:
 
 
 func _refresh_hud() -> void:
-	_money_label.text = "%d TL" % Game.money
+	_money_label.text = "%d g" % Game.money
 	_bait_label.text = "Bait: %d" % Game.bait
 	var d := Game.dex_completion()
 	_dex_label.text = "Journal: %d / %d" % [d.x, d.y]
@@ -237,6 +325,7 @@ func _begin_charge() -> void:
 		_hint.text = "grab some below"
 		return
 	state = State.CHARGING
+	_rod_wobble = 0.0
 	Audio.play("ui_tap")
 	_msg.text = ""
 	_hint.text = "release"
@@ -249,13 +338,17 @@ func _release_cast() -> void:
 		_enter_idle("Out of bait.")
 		return
 	state = State.FLYING
-	Audio.play_varied("cast_whoosh", -3.0)
-	var target := Vector2(
+	Audio.play("cast_whoosh", lerpf(-8.0, 0.0, _cast_power),
+			lerpf(1.18, 0.86, _cast_power))
+	_cast_from = _rod_tip
+	_cast_to = Vector2(
 		lerpf(size.x * 0.66, size.x * 0.16, _cast_power),
 		lerpf(size.y * 0.78, size.y * 0.51, _cast_power))
+	_cast_t = 0.0
+	# Duz cizgi yerine yay: agirligi olan bir sey firlatilmis gibi dussun.
 	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(bobber, "position", target, 0.45)
+	tween.set_trans(Tween.TRANS_LINEAR)
+	tween.tween_property(self, "_cast_t", 1.0, lerpf(0.38, 0.72, _cast_power))
 	tween.finished.connect(_on_cast_landed)
 	_msg.text = ""
 	_hint.text = "waiting..."
@@ -265,8 +358,14 @@ func _on_cast_landed() -> void:
 	if state != State.FLYING:
 		return
 	state = State.WAITING
-	Audio.play_varied("plop")
+	bobber.position = _cast_to
+	_splash_t = 1.0
+	Audio.play("plop", lerpf(-4.0, 1.0, _cast_power),
+			lerpf(1.15, 0.88, _cast_power))
 	_hooked = Game.roll_fish(_cast_power)
+	# Numune kancaya takildigi anda belli olur: boyu, yildizi ve dovusun
+	# ne kadar cetin olacagi hep bu tek sayidan gelir.
+	_prize = Game.roll_prize(_cast_power)
 	_timer = randf_range(WAIT_MIN, WAIT_MAX)
 
 
@@ -277,22 +376,29 @@ func _enter_bite() -> void:
 	_bite_mark.visible = true
 	_msg.text = ""
 	_hint.text = "TAP!"
-	Audio.play("bite")
-	Audio.haptic(60)
+	if _prize >= 0.62:
+		# Iri numune: oyuncu dovuse girmeden once anlasin.
+		_msg.text = "Something heavy!"
+		Audio.play("bite", 2.0, 0.78)
+		Audio.haptic(140)
+	else:
+		Audio.play("bite")
+		Audio.haptic(60)
 
 
 func _enter_reeling() -> void:
 	state = State.REELING
+	_rod_wobble = 1.0
 	Audio.play("ui_tap")
 	_bite_mark.visible = false
 	_msg.text = ""
 	_hint.text = "hold to reel up"
-	_reel.start(_hooked, Game.bar_size())
+	_reel.start(_hooked, Game.bar_size(), _prize)
 
 
-func _on_reel_finished(success: bool, performance: float) -> void:
+func _on_reel_finished(success: bool, performance: float, perfect: bool) -> void:
 	if success:
-		var record := Game.register_catch(_hooked, performance)
+		var record := Game.register_catch(_hooked, _prize, perfect)
 		if bool(record.get("is_new", false)):
 			Audio.play("dex_new")
 			Audio.haptic(90)
@@ -310,6 +416,18 @@ func _on_reel_finished(success: bool, performance: float) -> void:
 
 func _process(delta: float) -> void:
 	_bob_anim += delta
+	_rod_wobble = maxf(0.0, _rod_wobble - delta * 2.4)
+
+	if state == State.FLYING:
+		# Yatayda duz, dikeyde parabol — klasik atis egrisi.
+		var flat := _cast_from.lerp(_cast_to, _cast_t)
+		var arc := sin(_cast_t * PI) * lerpf(26.0, 86.0, _cast_power)
+		bobber.position = flat - Vector2(0.0, arc)
+		_line_layer.queue_redraw()
+
+	if _splash_t > 0.0:
+		_splash_t = maxf(0.0, _splash_t - delta * 1.8)
+		_line_layer.queue_redraw()
 	if state in [State.WAITING, State.BITE]:
 		bobber.position.y += sin(_bob_anim * 3.0) * 0.08
 		_line_layer.queue_redraw()

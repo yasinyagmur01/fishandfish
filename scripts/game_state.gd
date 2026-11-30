@@ -27,8 +27,13 @@ var dex: Dictionary = {}
 
 var all_fish: Array[FishData] = []
 
-const ROD_BAR_SIZE := [0.20, 0.24, 0.28, 0.33]
+## Baslangic cubugu bilerek genis: yeni oyuncu balik tutabilmeli.
+## Zorluk numuneden (prize) ve ileri bolgelerden gelsin, ilk oltadan degil.
+const ROD_BAR_SIZE := [0.30, 0.34, 0.38, 0.44]
 const ROD_NAMES := ["Grandad's old rod", "Bamboo rod", "Fibre rod", "The heirloom"]
+
+## Nadiren cikan iri numune — "bugun bir sey yakaladim" ani.
+const TROPHY_CHANCE := 0.09
 
 
 func _ready() -> void:
@@ -104,10 +109,22 @@ func add_money(amount: int) -> void:
 	money_changed.emit(money)
 
 
+## Numuneyi oltayi atarken belirler. Stardew'in fishSize mantigi:
+## uzaga atmak x olta seviyesi x sans. Dovusun zorlugu da buradan gelir,
+## yani balik kancaya takildigi anda ne oldugu bellidir.
+func roll_prize(cast_power: float) -> float:
+	var skill := (rod_level * 2.0 + 3.0) / 9.0
+	var luck := randf_range(0.80, 1.20)
+	var prize := clampf(cast_power * skill * luck, 0.0, 1.0)
+	if randf() < TROPHY_CHANCE:
+		prize = maxf(prize, randf_range(0.62, 1.0))
+	return prize
+
+
 ## Oltayla yakalama. Deftere SADECE buradan sayfa eklenir.
-func register_catch(fish: FishData, performance: float) -> Dictionary:
-	var length := fish.roll_length(performance)
-	var stars := fish.stars_for(performance)
+func register_catch(fish: FishData, prize: float, perfect: bool) -> Dictionary:
+	var length := fish.length_for(prize)
+	var stars := fish.stars_for(prize, perfect)
 	var record := {
 		"id": String(fish.id),
 		"name": fish.display_name,

@@ -8,21 +8,21 @@ extends Control
 ## Konum birimi: 0.0 = dibi, 1.0 = tepesi (normalize).
 ## Hissi ayarlamak icin asagidaki sabitleri oynat; baska yere dokunma.
 
-signal finished(success: bool, performance: float)
+signal finished(success: bool, performance: float, perfect: bool)
 
 ## --- his ayarlari ---
 const LIFT := 3.6            ## basili tutarken yukari ivme
 const GRAVITY := 2.10        ## birakinca asagi ivme
 const MAX_SPEED := 1.70
 const EDGE_BOUNCE := 0.22    ## kenara carpinca ne kadar geri seker
-const FILL_RATE := 0.36      ## saniyede dolum (cubuk baligin uzerindeyken)
-const DRAIN_BASE := 0.15
-const DRAIN_PER_DIFFICULTY := 0.0017
+const FILL_RATE := 0.44      ## saniyede dolum (cubuk baligin uzerindeyken)
+const DRAIN_BASE := 0.10
+const DRAIN_PER_DIFFICULTY := 0.0010
 ## Uzayan mucadelede gerilim artar — berabere kalmayi onler.
-const DRAIN_RAMP := 0.06
-const START_PROGRESS := 0.35
-const FISH_SPEED_MIN := 0.45
-const FISH_SPEED_MAX := 1.00
+const DRAIN_RAMP := 0.035
+const START_PROGRESS := 0.40
+const FISH_SPEED_MIN := 0.38
+const FISH_SPEED_MAX := 0.88
 
 const PROG_W := 9.0
 const GAP := 5.0
@@ -43,6 +43,11 @@ var _overlap_time := 0.0
 var _total_time := 0.0
 var _hit_flash := 0.0
 var _was_on_fish := false
+## Numune: 0 kucuk ve kolay, 1 rekor boy ve cetin dovus.
+var _prize := 0.0
+var _fill_mult := 1.0
+## Balik cubuktan HIC cikmadiysa "perfect" — bir yildiz bonusu.
+var _perfect := true
 
 ## Gelistirici: acikken cubugu balik pesinde otomatik surer.
 ## His ayari yaparken "mukemmel oyuncu" referansi verir.
@@ -54,15 +59,20 @@ func _ready() -> void:
 	visible = false
 
 
-func start(f: FishData, player_bar_size: float) -> void:
+func start(f: FishData, player_bar_size: float, prize := 0.0) -> void:
 	fish = f
 	bar_size = player_bar_size
+	_prize = clampf(prize, 0.0, 1.0)
+	# Iri numune: daha yavas dolan (uzun suren) ve daha hizli kacan balik.
+	_fill_mult = lerpf(1.20, 0.70, _prize)
+	_perfect = true
 	_bar = 0.3
 	_bar_vel = 0.0
 	_fish_pos = 0.5
 	_fish_target = 0.5
 	_retarget_in = 0.0
 	_fish_speed = lerpf(FISH_SPEED_MIN, FISH_SPEED_MAX, f.difficulty / 100.0)
+	_fish_speed *= lerpf(0.85, 1.30, _prize)
 	if f.behaviour == FishData.Behaviour.DARTER:
 		_fish_speed *= 1.25
 	_progress = START_PROGRESS
@@ -99,13 +109,15 @@ func _process(delta: float) -> void:
 
 	var half := bar_size * 0.5
 	var caught := absf(_fish_pos - _bar) <= half
+	if not caught:
+		_perfect = false
 	if caught != _was_on_fish:
 		# cubuk baligi yakaladi / kacirdi — cok kisik, sik duyulur
 		Audio.play("reel_in" if caught else "reel_out", -7.0, 1.0, 110)
 		_was_on_fish = caught
 	if caught:
 		_overlap_time += delta
-		_progress += FILL_RATE * delta
+		_progress += FILL_RATE * _fill_mult * delta
 		_hit_flash = minf(1.0, _hit_flash + delta * 5.0)
 	else:
 		var drain := DRAIN_BASE + DRAIN_PER_DIFFICULTY * fish.difficulty
@@ -114,7 +126,10 @@ func _process(delta: float) -> void:
 		_hit_flash = maxf(0.0, _hit_flash - delta * 4.0)
 
 	_progress = clampf(_progress, 0.0, 1.0)
-	queue_redraw()
+	# Denge testinde yuz binlerce adim donuyor; cizim kuyruguna
+	# girmek gereksiz ve cok yavas.
+	if not autopilot:
+		queue_redraw()
 
 	if _progress >= 1.0:
 		_end(true)
@@ -127,7 +142,7 @@ func _end(success: bool) -> void:
 	if _total_time > 0.01:
 		performance = clampf(_overlap_time / _total_time, 0.0, 1.0)
 	stop()
-	finished.emit(success, performance)
+	finished.emit(success, performance, _perfect)
 
 
 func _step_bar(delta: float) -> void:
@@ -218,10 +233,12 @@ func _draw() -> void:
 	# balik
 	var fish_y := (1.0 - _fish_pos) * track.size.y
 	if fish.sprite != null:
-		var tex_size := fish.sprite.get_size()
-		draw_texture(fish.sprite, Vector2(
-				track.position.x + (track.size.x - tex_size.x) * 0.5,
-				fish_y - tex_size.y * 0.5))
+		# Numune irilestikce ikon da buyur: oyuncu dovusun basinda
+		# ne yakaladigini gorur.
+		var isize: Vector2 = fish.sprite.get_size() * lerpf(0.85, 1.45, _prize)
+		draw_texture_rect(fish.sprite, Rect2(
+				track.position.x + (track.size.x - isize.x) * 0.5,
+				fish_y - isize.y * 0.5, isize.x, isize.y), false)
 	else:
 		draw_rect(Rect2(track.position.x + 8, fish_y - 5, 16, 10), Palette.CREAM)
 
